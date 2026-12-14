@@ -73,7 +73,7 @@ export function calculatePrayerDay(
   const fajrHours = dhuhrHours - hourAngle(latitude, decl, method.fajrAngle) / 15;
 
   const asrAngle = -R2D * Math.atan(1 / (1 + Math.tan(D2R * Math.abs(latitude - decl))));
-  const asrHours = dhuhrHours + hourAngle(latitude, decl, -asrAngle) / 15;
+  const asrHours = dhuhrHours + hourAngle(latitude, decl, asrAngle) / 15;
 
   const maghribHours = sunsetHours;
   const ishaHours =

@@ -8,10 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -50,7 +50,7 @@ enum class NoorTab(val route: String, val labelAr: String, val icon: ImageVector
     HOME("home", "الرئيسية", Icons.Rounded.Home),
     ADHKAR("adhkar", "الأذكار", Icons.Rounded.Favorite),
     DUA("dua", "الأدعية", Icons.Rounded.AutoStories),
-    QURAN("quran", "القرآن الكريم", Icons.Rounded.MenuBook),
+    QURAN("quran", "القرآن الكريم", Icons.AutoMirrored.Rounded.MenuBook),
     PRAYER("prayer", "مواقيت الصلاة", Icons.Rounded.Schedule),
     SETTINGS("settings", "الإعدادات", Icons.Rounded.Settings)
 }

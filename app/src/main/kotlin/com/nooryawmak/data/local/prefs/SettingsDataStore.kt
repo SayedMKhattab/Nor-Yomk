@@ -63,6 +63,11 @@ data class AppSettings(
 
 class SettingsDataStore(private val context: Context) {
 
+    private val backupJson = Json {
+        prettyPrint = true
+        ignoreUnknownKeys = true
+    }
+
     private object Keys {
         val LANGUAGE = stringPreferencesKey("language")
         val DARK_THEME = booleanPreferencesKey("dark_theme")
@@ -195,11 +200,11 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun exportBackupJson(): String {
-        return Json { prettyPrint = true }.encodeToString(getSnapshot())
+        return backupJson.encodeToString(getSnapshot())
     }
 
     suspend fun importBackupJson(rawJson: String): Result<Unit> = runCatching {
-        val decoded = Json { ignoreUnknownKeys = true }.decodeFromString<AppSettings>(rawJson)
+        val decoded = backupJson.decodeFromString<AppSettings>(rawJson)
         writeSnapshot(decoded)
     }
 

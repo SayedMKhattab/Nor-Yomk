@@ -44,7 +44,7 @@ object PrayerTimeCalculator {
 
         // Shafi'i / Egyptian / Majority standard Asr shadow factor = 1
         val asrAngle = -R2D * atan(1.0 / (1.0 + tan(D2R * kotlin.math.abs(latitude - declination))))
-        val asrHours = dhuhrHours + hourAngle(latitude, declination, -asrAngle) / 15.0
+        val asrHours = dhuhrHours + hourAngle(latitude, declination, asrAngle) / 15.0
 
         val maghribHours = sunsetHours
         val ishaHours = if (method.ishaIntervalMinutes != null) {
