@@ -1,0 +1,6 @@
+{
+  "name": "نور يومك - Noor Yawmak",
+  "description": "اذكر الله.. تطمئن روحك — تطبيق إسلامي متكامل لمواقيت الصلاة والأذان والأذكار والقرآن الكريم والأدعية والأحاديث الصحيحة",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": []
+}
