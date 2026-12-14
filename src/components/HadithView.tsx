@@ -94,7 +94,7 @@ export const HadithView: React.FC<HadithViewProps> = ({
           return (
             <article
               key={h.id}
-              className="rounded-2xl border border-[#E2DAC7] bg-white p-6 dark:border-[#234136] dark:bg-[#10231C]"
+              className="noor-card p-6"
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-medium text-[#135E46] dark:text-[#34B288]">

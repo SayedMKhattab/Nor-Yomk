@@ -180,11 +180,9 @@ fun CreatorSupportScreen(
             }
 
             item {
-                Card {
+                com.nooryawmak.ui.theme.NoorSurfaceCard {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {

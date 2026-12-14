@@ -3,6 +3,7 @@ import {
   DailyStat,
   DhikrItem,
   DuaItem,
+  MissionsState,
   NoorAppSettings,
   PrayerDaySchedule,
   PrayerId,
@@ -10,6 +11,7 @@ import {
   QuranBookmark,
   RecentlyPlayedAudio,
 } from '../types/noor';
+import { createInitialMissionsState, normalizeMissionsForDate } from './missions';
 
 const KEYS = {
   SETTINGS: 'noor_settings_v1',
@@ -21,6 +23,7 @@ const KEYS = {
   HADITH_FAVS: 'noor_hadith_favs_v1',
   STATS: 'noor_daily_stats_v1',
   RECENT_AUDIO: 'noor_recent_audio_v1',
+  MISSIONS: 'noor_missions_v1',
 };
 
 export const DEFAULT_SETTINGS: NoorAppSettings = {
@@ -143,35 +146,21 @@ export const noorStorage = {
   loadRecentAudio: (): RecentlyPlayedAudio[] => readJson<RecentlyPlayedAudio[]>(KEYS.RECENT_AUDIO, []),
   saveRecentAudio: (items: RecentlyPlayedAudio[]) => writeJson(KEYS.RECENT_AUDIO, items),
 
-  exportAllBackup: (): string => {
-    return JSON.stringify(
-      {
-        settings: noorStorage.loadSettings(),
-        prayerSettings: noorStorage.loadPrayerSettings(),
-        adhkar: noorStorage.loadAdhkar(),
-        quranBookmarks: noorStorage.loadQuranBookmarks(),
-        hadithFavs: noorStorage.loadHadithFavs(),
-        stats: noorStorage.loadStats(),
-      },
-      null,
-      2
-    );
+  loadMissions: (): MissionsState => {
+    const initial = createInitialMissionsState();
+    const raw = readJson<Partial<MissionsState>>(KEYS.MISSIONS, {});
+    const merged: MissionsState = {
+      ...initial,
+      ...raw,
+      progressByMissionId: raw.progressByMissionId ?? {},
+      awardedMissionIdsToday: Array.isArray(raw.awardedMissionIdsToday) ? raw.awardedMissionIdsToday : [],
+      pausedMissionIds: Array.isArray(raw.pausedMissionIds) ? raw.pausedMissionIds : [],
+      unlockedAudioIds: Array.isArray(raw.unlockedAudioIds) ? raw.unlockedAudioIds : [],
+      completedHistory: Array.isArray(raw.completedHistory) ? raw.completedHistory : [],
+    };
+    return normalizeMissionsForDate(merged);
   },
-
-  importAllBackup: (raw: string): boolean => {
-    try {
-      const parsed = JSON.parse(raw);
-      if (parsed.settings) noorStorage.saveSettings({ ...DEFAULT_SETTINGS, ...parsed.settings });
-      if (parsed.prayerSettings) noorStorage.savePrayerSettings({ ...DEFAULT_PRAYER_SETTINGS, ...parsed.prayerSettings });
-      if (Array.isArray(parsed.adhkar)) noorStorage.saveAdhkar(parsed.adhkar);
-      if (Array.isArray(parsed.quranBookmarks)) noorStorage.saveQuranBookmarks(parsed.quranBookmarks);
-      if (Array.isArray(parsed.hadithFavs)) noorStorage.saveHadithFavs(parsed.hadithFavs);
-      if (Array.isArray(parsed.stats)) noorStorage.saveStats(parsed.stats);
-      return true;
-    } catch {
-      return false;
-    }
-  },
+  saveMissions: (state: MissionsState) => writeJson(KEYS.MISSIONS, state),
 
   resetAll: (): void => {
     Object.values(KEYS).forEach((k) => localStorage.removeItem(k));

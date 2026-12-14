@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, Heart, Pause, Play, RotateCcw, Share2 } from 'lucide-react';
+import { Bell, Heart, Pause, Play, RotateCcw, Share2, Trophy } from 'lucide-react';
 import { DHIKR_NOTIFICATION_AUDIO_FILE } from '../data/islamicContent';
 import { isolatedAudioEngine } from '../utils/audioManager';
 import { DhikrItem, NoorAppSettings, NotificationSoundMode } from '../types/noor';
@@ -16,6 +16,7 @@ interface DhikrViewProps {
   onShare: (text: string) => void;
   onUpdateReminderSettings: (patch: Partial<NoorAppSettings>) => void;
   onTestReminder: () => void;
+  onOpenMissions: () => void;
 }
 
 export const DhikrView: React.FC<DhikrViewProps> = ({
@@ -30,6 +31,7 @@ export const DhikrView: React.FC<DhikrViewProps> = ({
   onShare,
   onUpdateReminderSettings,
   onTestReminder,
+  onOpenMissions,
 }) => {
   const [autoRepeatId, setAutoRepeatId] = useState<string | null>(null);
 
@@ -47,21 +49,35 @@ export const DhikrView: React.FC<DhikrViewProps> = ({
   }, [autoRepeatId, adhkar, onIncrement]);
 
   return (
-    <div className="space-y-8">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-bold sm:text-3xl">مكتبة الأذكار والتسبيح</h1>
-        <p className="text-sm text-[#556960] dark:text-[#A9BEB4]">
-          الأعداد المقترحة للتنظيم الشخصي ويمكن تعديلها بحرية، وليست أعداداً واجبة شرعاً إلا بما ثبت في السنة.
-        </p>
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          <h1 className="text-2xl font-bold sm:text-3xl">مكتبة الأذكار والتسبيح</h1>
+          <p className="text-sm text-[#556960] dark:text-[#A9BEB4]">
+            الأعداد المقترحة للتنظيم الشخصي ويمكن تعديلها بحرية، وليست أعداداً واجبة شرعاً إلا بما ثبت في السنة.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenMissions}
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#C9A23F]/50 bg-white px-4 py-2 text-xs font-bold text-[#0B3D2E] transition-colors hover:bg-[#F3EDE0] dark:border-[#C9A23F]/35 dark:bg-[#10231C] dark:text-[#E2BE62] dark:hover:bg-[#19332A]"
+        >
+          <Trophy className="h-4 w-4 text-[#C9A23F]" />
+          <span>مهماتي اليومية ومتجر الأصوات</span>
+        </button>
       </header>
 
       {/* Random Dhikr Reminder Engine */}
-      <section className="rounded-2xl border border-[#E2DAC7] bg-white p-6 dark:border-[#234136] dark:bg-[#10231C]">
+      <section className="noor-card p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold">محرك التذكير العشوائي بالأذكار</h2>
             <p className="text-sm text-[#556960] dark:text-[#A9BEB4]">
               فاصل مخصص من دقيقة واحدة إلى 60 دقيقة مع ساعات النشاط ومنع التكرار المتتالي.
+            </p>
+            <p className="mt-1 text-xs font-medium text-[#135E46] dark:text-[#34B288]">
+              يتوقف تذكير الأذكار التلقائي قبل كل صلاة مفروضة بدقيقة واحدة ولمدة 5 دقائق ثم يستأنف دون تراكم.
             </p>
           </div>
           <button
@@ -232,7 +248,7 @@ export const DhikrView: React.FC<DhikrViewProps> = ({
           return (
             <article
               key={item.id}
-              className="flex flex-col justify-between rounded-2xl border border-[#E2DAC7] bg-white p-6 dark:border-[#234136] dark:bg-[#10231C]"
+              className="noor-card flex flex-col justify-between p-6"
             >
               <div>
                 <div className="flex items-center justify-between gap-3">

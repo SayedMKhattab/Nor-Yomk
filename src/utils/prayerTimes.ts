@@ -51,6 +51,13 @@ function toMinutes(hours: number): number {
   return ((total % 1440) + 1440) % 1440;
 }
 
+export function getLocalDateIso(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function calculatePrayerDay(
   date: Date,
   latitude: number,
@@ -82,7 +89,7 @@ export function calculatePrayerDay(
       : dhuhrHours + hourAngle(latitude, decl, method.ishaAngle) / 15;
 
   return {
-    dateIso: date.toISOString().slice(0, 10),
+    dateIso: getLocalDateIso(date),
     fajrMinutes: toMinutes(fajrHours),
     sunriseMinutes: toMinutes(sunriseHours),
     dhuhrMinutes: toMinutes(dhuhrHours),
@@ -164,3 +171,108 @@ export function validateQiyamTime(
     reasonAr: `وقت قيام الليل يجب أن يكون بعد صلاة العشاء (${formatMinutesArabic(ishaMinutes)}) وقبل صلاة الفجر (${formatMinutesArabic(fajrMinutes)}).`,
   };
 }
+
+export interface PrayerPauseWindow {
+  startEpochMs: number;
+  endEpochMs: number;
+  prayerIds: PrayerId[];
+}
+
+export const MONITORED_DHIKR_PAUSE_PRAYERS: PrayerId[] = [
+  'fajr',
+  'dhuhr',
+  'asr',
+  'maghrib',
+  'isha',
+];
+
+export function mergeOverlappingPauseWindows(
+  windows: PrayerPauseWindow[]
+): PrayerPauseWindow[] {
+  if (windows.length === 0) return [];
+  const sorted = [...windows].sort((a, b) => a.startEpochMs - b.startEpochMs);
+  const merged: PrayerPauseWindow[] = [{ ...sorted[0], prayerIds: [...sorted[0].prayerIds] }];
+
+  for (let i = 1; i < sorted.length; i++) {
+    const next = sorted[i];
+    const current = merged[merged.length - 1];
+    if (next.startEpochMs <= current.endEpochMs) {
+      current.endEpochMs = Math.max(current.endEpochMs, next.endEpochMs);
+      for (const id of next.prayerIds) {
+        if (!current.prayerIds.includes(id)) current.prayerIds.push(id);
+      }
+    } else {
+      merged.push({ ...next, prayerIds: [...next.prayerIds] });
+    }
+  }
+  return merged;
+}
+
+export function buildPrayerPauseWindowsFromSchedules(
+  entries: Array<{ date: Date; schedule: PrayerDaySchedule }>
+): PrayerPauseWindow[] {
+  const raw: PrayerPauseWindow[] = [];
+  for (const { date, schedule } of entries) {
+    const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0).getTime();
+    for (const prayerId of MONITORED_DHIKR_PAUSE_PRAYERS) {
+      const mins = ((getMinutesForPrayer(schedule, prayerId) % 1440) + 1440) % 1440;
+      const prayerMs = dayStart + mins * 60_000;
+      // Start 1 min BEFORE prayer, keep paused for 5 minutes total -> [P - 1m, P + 4m)
+      raw.push({
+        startEpochMs: prayerMs - 60_000,
+        endEpochMs: prayerMs + 4 * 60_000,
+        prayerIds: [prayerId],
+      });
+    }
+  }
+  return mergeOverlappingPauseWindows(raw);
+}
+
+export function getActivePrayerPauseWindow(
+  epochMs: number,
+  scheduleResolver: (date: Date) => PrayerDaySchedule
+): PrayerPauseWindow | null {
+  const base = new Date(epochMs);
+  const days = [-1, 0, 1].map((offset) => {
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset, 12, 0, 0, 0);
+    return { date: d, schedule: scheduleResolver(d) };
+  });
+  const windows = buildPrayerPauseWindowsFromSchedules(days);
+  return windows.find((w) => epochMs >= w.startEpochMs && epochMs < w.endEpochMs) ?? null;
+}
+
+export function isDhikrPausedAtEpoch(
+  epochMs: number,
+  scheduleResolver: (date: Date) => PrayerDaySchedule
+): boolean {
+  return getActivePrayerPauseWindow(epochMs, scheduleResolver) !== null;
+}
+
+export function computeNextEligibleDhikrTriggerMs(
+  nowEpochMs: number,
+  intervalMinutes: number,
+  scheduleResolver: (date: Date) => PrayerDaySchedule
+): { triggerAtEpochMs: number; skippedOccurrences: number; isNowPaused: boolean } {
+  const safeIntervalMs = Math.max(1, Math.min(60, Math.round(intervalMinutes))) * 60_000;
+  const isNowPaused = isDhikrPausedAtEpoch(nowEpochMs, scheduleResolver);
+
+  let candidateMs = nowEpochMs + safeIntervalMs;
+  let skippedOccurrences = 0;
+  let guard = 0;
+
+  while (guard < 1440) {
+    if (!isDhikrPausedAtEpoch(candidateMs, scheduleResolver)) {
+      break;
+    }
+    skippedOccurrences += 1;
+    candidateMs += safeIntervalMs;
+    guard += 1;
+  }
+
+  return {
+    triggerAtEpochMs: candidateMs,
+    skippedOccurrences,
+    isNowPaused,
+  };
+}
+

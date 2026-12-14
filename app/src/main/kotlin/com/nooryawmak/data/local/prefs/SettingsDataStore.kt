@@ -19,8 +19,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.time.DayOfWeek
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "noor_settings")
@@ -62,11 +60,6 @@ data class AppSettings(
 )
 
 class SettingsDataStore(private val context: Context) {
-
-    private val backupJson = Json {
-        prettyPrint = true
-        ignoreUnknownKeys = true
-    }
 
     private object Keys {
         val LANGUAGE = stringPreferencesKey("language")
@@ -197,15 +190,6 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.WEEKLY_CREATOR_LAST_WEEK] = s.lastWeeklyCreatorDuaSentEpochWeek
             prefs[Keys.DUA_SOUND] = s.duaSoundMode.name
         }
-    }
-
-    suspend fun exportBackupJson(): String {
-        return backupJson.encodeToString(getSnapshot())
-    }
-
-    suspend fun importBackupJson(rawJson: String): Result<Unit> = runCatching {
-        val decoded = backupJson.decodeFromString<AppSettings>(rawJson)
-        writeSnapshot(decoded)
     }
 
     suspend fun resetDefaults() {

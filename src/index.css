@@ -20,6 +20,19 @@
   }
 }
 
+.noor-card {
+  border-radius: 1rem;
+  border: 1px solid #e4dccb;
+  background-color: #ffffff;
+  box-shadow: 0 2px 14px -6px rgba(11, 61, 46, 0.12);
+}
+
+.dark .noor-card {
+  border-color: #213d32;
+  background-color: #10231c;
+  box-shadow: 0 4px 18px -6px rgba(0, 0, 0, 0.45);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

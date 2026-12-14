@@ -4,23 +4,46 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Book
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Stars
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -28,30 +51,42 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nooryawmak.data.model.AudioCategory
 import com.nooryawmak.ui.NoorViewModel
 import com.nooryawmak.ui.screens.CreatorSupportScreen
 import com.nooryawmak.ui.screens.DhikrScreen
 import com.nooryawmak.ui.screens.DuaScreen
 import com.nooryawmak.ui.screens.HadithScreen
 import com.nooryawmak.ui.screens.HomeScreen
+import com.nooryawmak.ui.screens.MissionsScreen
 import com.nooryawmak.ui.screens.PrayerTimesScreen
 import com.nooryawmak.ui.screens.QuranScreen
 import com.nooryawmak.ui.screens.SettingsScreen
 import com.nooryawmak.ui.screens.SplashScreen
+import com.nooryawmak.ui.theme.EmeraldDeep
+import com.nooryawmak.ui.theme.EmeraldMedium
+import com.nooryawmak.ui.theme.IvoryCanvas
 import com.nooryawmak.ui.theme.NoorYawmakTheme
+import com.nooryawmak.ui.theme.SoftGold
+import com.nooryawmak.ui.theme.SoftGoldBright
 
 enum class NoorTab(val route: String, val labelAr: String, val icon: ImageVector) {
     HOME("home", "الرئيسية", Icons.Rounded.Home),
     ADHKAR("adhkar", "الأذكار", Icons.Rounded.Favorite),
     DUA("dua", "الأدعية", Icons.Rounded.AutoStories),
-    QURAN("quran", "القرآن الكريم", Icons.AutoMirrored.Rounded.MenuBook),
-    PRAYER("prayer", "مواقيت الصلاة", Icons.Rounded.Schedule),
+    QURAN("quran", "القرآن", Icons.AutoMirrored.Rounded.MenuBook),
+    PRAYER("prayer", "الصلاة", Icons.Rounded.Schedule),
     SETTINGS("settings", "الإعدادات", Icons.Rounded.Settings)
 }
 
@@ -80,6 +115,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NoorRootContent(
     viewModel: NoorViewModel,
@@ -87,9 +123,12 @@ private fun NoorRootContent(
 ) {
     var showSplash by remember { mutableStateOf(true) }
     var activeTab by remember { mutableStateOf(NoorTab.HOME) }
+    var showMissionsModal by remember { mutableStateOf(false) }
     var showHadithModal by remember { mutableStateOf(false) }
     var showCreatorSupportModal by remember { mutableStateOf(initialOpenCreatorSupport) }
 
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val missionsState by viewModel.missionsState.collectAsStateWithLifecycle()
     val statusMsg by viewModel.statusMessage.collectAsStateWithLifecycle()
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -129,31 +168,188 @@ private fun NoorRootContent(
         return
     }
 
+    if (showMissionsModal) {
+        MissionsScreen(
+            viewModel = viewModel,
+            onOpenQuran = {
+                showMissionsModal = false
+                activeTab = NoorTab.QURAN
+            },
+            onBack = { showMissionsModal = false }
+        )
+        return
+    }
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            Column {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Brush.linearGradient(listOf(EmeraldDeep, EmeraldMedium))),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "ن",
+                                    color = SoftGold,
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "نور يومك",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = activeTab.labelAr,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        Surface(
+                            onClick = { showMissionsModal = true },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.4f)),
+                            modifier = Modifier.padding(end = 4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Stars,
+                                    contentDescription = "مهماتي اليومية",
+                                    tint = SoftGold,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "${missionsState.pointsBalance}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
+
+                        IconButton(onClick = { showHadithModal = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Book,
+                                contentDescription = "الحديث الشريف",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        IconButton(onClick = { showCreatorSupportModal = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Favorite,
+                                contentDescription = "دعم صاحب التطبيق",
+                                tint = SoftGold
+                            )
+                        }
+
+                        // Simple Sun / Moon Light-Dark Theme Toggle (Light Mode default)
+                        IconButton(onClick = { viewModel.toggleDarkTheme() }) {
+                            Icon(
+                                imageVector = if (settings.isDarkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                                contentDescription = if (settings.isDarkTheme) "الوضع النهاري" else "الوضع الليلي",
+                                tint = if (settings.isDarkTheme) SoftGoldBright else SoftGold
+                            )
+                        }
+                    }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        },
         floatingActionButton = {
             if (audioState.isPlaying) {
-                androidx.compose.material3.ExtendedFloatingActionButton(
-                    onClick = { viewModel.audioEngine.stop() }
-                ) {
-                    Text(
-                        if (audioState.activeCategory == com.nooryawmak.data.model.AudioCategory.ADHAN)
-                            "إيقاف الأذان"
-                        else
-                            "إيقاف الصوت"
-                    )
-                }
+                ExtendedFloatingActionButton(
+                    onClick = { viewModel.audioEngine.stop() },
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = IvoryCanvas,
+                    icon = { Icon(Icons.Rounded.Stop, contentDescription = null) },
+                    text = {
+                        Text(
+                            if (audioState.activeCategory == AudioCategory.ADHAN)
+                                "إيقاف الأذان"
+                            else
+                                "إيقاف الصوت"
+                        )
+                    }
+                )
             }
         },
         bottomBar = {
-            NavigationBar {
-                NoorTab.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = activeTab == tab,
-                        onClick = { activeTab = tab },
-                        icon = { Icon(tab.icon, contentDescription = tab.labelAr) },
-                        label = { Text(tab.labelAr, maxLines = 1) }
-                    )
+            Column {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp
+                ) {
+                    NoorTab.entries.forEach { tab ->
+                        val selected = activeTab == tab
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { activeTab = tab },
+                            alwaysShowLabel = true,
+                            icon = {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    if (selected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 20.dp, height = 3.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(MaterialTheme.colorScheme.primary)
+                                        )
+                                    } else {
+                                        Box(modifier = Modifier.height(3.dp))
+                                    }
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = tab.labelAr,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = tab.labelAr,
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -167,10 +363,14 @@ private fun NoorRootContent(
                 NoorTab.HOME -> HomeScreen(
                     viewModel = viewModel,
                     onNavigateTab = { activeTab = it },
+                    onOpenMissions = { showMissionsModal = true },
                     onOpenHadith = { showHadithModal = true },
                     onOpenCreatorSupport = { showCreatorSupportModal = true }
                 )
-                NoorTab.ADHKAR -> DhikrScreen(viewModel)
+                NoorTab.ADHKAR -> DhikrScreen(
+                    viewModel = viewModel,
+                    onOpenMissions = { showMissionsModal = true }
+                )
                 NoorTab.DUA -> DuaScreen(viewModel)
                 NoorTab.QURAN -> QuranScreen(viewModel)
                 NoorTab.PRAYER -> PrayerTimesScreen(viewModel)

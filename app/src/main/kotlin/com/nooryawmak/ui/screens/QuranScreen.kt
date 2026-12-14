@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -20,7 +21,6 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +45,8 @@ import com.nooryawmak.data.model.AudioCategory
 import com.nooryawmak.data.model.QuranSurahDto
 import com.nooryawmak.data.seed.IslamicContentSeed
 import com.nooryawmak.ui.NoorViewModel
+import com.nooryawmak.ui.theme.NoorSurfaceCard
+import com.nooryawmak.ui.theme.SoftGold
 
 @Composable
 fun QuranScreen(viewModel: NoorViewModel) {
@@ -63,27 +65,30 @@ fun QuranScreen(viewModel: NoorViewModel) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { selectedSurah = null }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
+            Spacer(modifier = Modifier.height(6.dp))
+            NoorSurfaceCard(contentPadding = 12.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { selectedSurah = null }) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
+                        }
+                        Column {
+                            Text(surah.name, style = MaterialTheme.typography.titleLarge)
+                            Text("${surah.revelationType} · ${surah.ayahCount} آية", style = MaterialTheme.typography.labelMedium)
+                        }
                     }
-                    Column {
-                        Text(surah.name, style = MaterialTheme.typography.titleLarge)
-                        Text("${surah.revelationType} · ${surah.ayahCount} آية", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-                if (availability != AudioAvailability.MISSING) {
-                    OutlinedButton(onClick = { viewModel.playAudio(AudioCategory.QURAN, surahAudioFile, surah.name) }) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                        Text("تلاوة")
+                    if (availability != AudioAvailability.MISSING) {
+                        OutlinedButton(onClick = { viewModel.playAudio(AudioCategory.QURAN, surahAudioFile, surah.name) }) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text("تلاوة")
+                        }
                     }
                 }
             }
@@ -93,6 +98,7 @@ fun QuranScreen(viewModel: NoorViewModel) {
                     text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
                     style = MaterialTheme.typography.titleLarge,
                     textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -100,8 +106,8 @@ fun QuranScreen(viewModel: NoorViewModel) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(surah.ayahs, key = { it.g }) { ayah ->
                     val isBookmarked = bookmarks.any { it.id == "${surah.number}:${ayah.n}" }
-                    Card {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NoorSurfaceCard(contentPadding = 14.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 text = "${ayah.t} ﴿${ayah.n}﴾",
                                 style = MaterialTheme.typography.titleMedium
@@ -111,12 +117,13 @@ fun QuranScreen(viewModel: NoorViewModel) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("الجزء ${ayah.j} · الصفحة ${ayah.p}", style = MaterialTheme.typography.labelMedium)
+                                Text("الجزء ${ayah.j} · الصفحة ${ayah.p}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row {
                                     IconButton(onClick = { viewModel.toggleQuranBookmark(surah, ayah.n, ayah.t) }) {
                                         Icon(
                                             if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                            contentDescription = "علامة مرجعية"
+                                            contentDescription = "علامة مرجعية",
+                                            tint = if (isBookmarked) SoftGold else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     IconButton(onClick = {
@@ -133,6 +140,7 @@ fun QuranScreen(viewModel: NoorViewModel) {
                         }
                     }
                 }
+                item { Spacer(modifier = Modifier.height(16.dp)) }
             }
         }
         return
@@ -141,9 +149,10 @@ fun QuranScreen(viewModel: NoorViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        Spacer(modifier = Modifier.height(6.dp))
         Text("القرآن الكريم", style = MaterialTheme.typography.headlineMedium)
 
         OutlinedTextField(
@@ -179,14 +188,15 @@ fun QuranScreen(viewModel: NoorViewModel) {
                     val surah = surahs.firstOrNull { it.number == surahNum }
                     val ayah = surah?.ayahs?.firstOrNull { it.n == ayahNum }
                     if (surah != null && ayah != null) {
-                        Card(modifier = Modifier.clickable { selectedSurah = surah }) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        NoorSurfaceCard(modifier = Modifier.clickable { selectedSurah = surah }, contentPadding = 14.dp) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("${surah.name} · الآية ${ayah.n}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 Text(ayah.t, style = MaterialTheme.typography.titleMedium)
                             }
                         }
                     }
                 }
+                item { Spacer(modifier = Modifier.height(16.dp)) }
             }
         } else {
             val filteredSurahs = remember(surahs, searchQuery) {
@@ -199,23 +209,22 @@ fun QuranScreen(viewModel: NoorViewModel) {
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(filteredSurahs, key = { it.number }) { surah ->
-                    Card(
+                    NoorSurfaceCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedSurah = surah }
+                            .clickable { selectedSurah = surah },
+                        contentPadding = 14.dp
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
                                 Text("${surah.number}. ${surah.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text("${surah.revelationType} · ${surah.ayahCount} آية", style = MaterialTheme.typography.labelMedium)
+                                Text("${surah.revelationType} · ${surah.ayahCount} آية", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(surah.englishName, style = MaterialTheme.typography.labelMedium)
+                            Text(surah.englishName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }

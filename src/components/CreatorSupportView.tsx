@@ -127,7 +127,7 @@ export const CreatorSupportView: React.FC<CreatorSupportViewProps> = ({
         </div>
       </section>
 
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E2DAC7] bg-white p-5 dark:border-[#234136] dark:bg-[#10231C]">
+      <section className="noor-card flex flex-wrap items-center justify-between gap-4 p-5">
         <div>
           <h3 className="text-base font-bold">التذكير الأسبوعي بالدعاء لصانع التطبيق</h3>
           <p className="mt-1 text-xs text-[#556960] dark:text-[#A9BEB4]">

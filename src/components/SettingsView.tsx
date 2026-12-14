@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { BookOpen, Download, FileAudio, Moon, RotateCcw, Sun, Upload } from 'lucide-react';
+import { BookOpen, FileAudio, RotateCcw, Upload } from 'lucide-react';
 import { APP_IDENTITY, CALCULATION_METHODS, DHIKR_NOTIFICATION_AUDIO_FILE } from '../data/islamicContent';
 import { AUDIO_CATEGORY_INFO, isolatedAudioEngine } from '../utils/audioManager';
+import { getLocalDateIso } from '../utils/prayerTimes';
 import {
   AudioCategory,
   CalculationMethodId,
@@ -16,8 +17,6 @@ interface SettingsViewProps {
   recentAudio?: Array<{ key: string; category: AudioCategory; title: string; fileName: string; playedAt: number }>;
   onUpdateSettings: (patch: Partial<NoorAppSettings>) => void;
   onAttachAudioFile: (category: AudioCategory, fileName: string, file: File) => void;
-  onExportBackup: () => string;
-  onImportBackup: (raw: string) => boolean;
   onResetAll: () => void;
   onOpenHadith: () => void;
   onOpenCreatorSupport: () => void;
@@ -45,54 +44,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   recentAudio = [],
   onUpdateSettings,
   onAttachAudioFile,
-  onExportBackup,
-  onImportBackup,
   onResetAll,
   onOpenHadith,
   onOpenCreatorSupport,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
-  const [backupFeedback, setBackupFeedback] = useState<string | null>(null);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getLocalDateIso();
   const todayDhikr = stats.find((s) => s.dateIso === todayIso)?.dhikrCount ?? 0;
   const weekDhikr = stats.slice(-7).reduce((sum, s) => sum + s.dhikrCount, 0);
   const monthDhikr = stats.slice(-30).reduce((sum, s) => sum + s.dhikrCount, 0);
 
-  const handleDownloadBackup = () => {
-    const json = onExportBackup();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `noor-yawmak-backup-${todayIso}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setBackupFeedback('تم تصدير النسخة الاحتياطية بنجاح.');
-  };
-
-  const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    const ok = onImportBackup(text);
-    setBackupFeedback(ok ? 'تم استعادة النسخة الاحتياطية بنجاح.' : 'ملف النسخة الاحتياطية غير صالح.');
-  };
-
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold sm:text-3xl">الإعدادات والتخصيص</h1>
           <p className="mt-1 text-sm text-[#556960] dark:text-[#A9BEB4]">
-            تحكم كامل بالمظهر، الصوتيات المعزولة، التذكير الأسبوعي، والإحصائيات المحفوظة محلياً.
+            تحكم كامل بالخط، مواقيت الصلاة، الصوتيات المعزولة، التذكير الأسبوعي، والإحصائيات المحفوظة محلياً.
           </p>
         </div>
 
         <button
           type="button"
           onClick={onOpenHadith}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white dark:bg-[#34B288] dark:text-[#06231A]"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#135E46] dark:bg-[#34B288] dark:text-[#06231A]"
         >
           <BookOpen className="h-4 w-4" />
           <span>مكتبة الحديث الشريف</span>
@@ -101,19 +77,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Personal Dhikr Statistics */}
       <section className="grid gap-4 sm:grid-cols-4">
-        <div className="rounded-2xl border border-[#E2DAC7] bg-white p-5 dark:border-[#234136] dark:bg-[#10231C]">
+        <div className="noor-card p-5">
           <p className="text-xs text-[#556960] dark:text-[#A9BEB4]">ذكر اليوم</p>
           <p className="tabular-nums mt-1 text-2xl font-bold">{todayDhikr}</p>
         </div>
-        <div className="rounded-2xl border border-[#E2DAC7] bg-white p-5 dark:border-[#234136] dark:bg-[#10231C]">
+        <div className="noor-card p-5">
           <p className="text-xs text-[#556960] dark:text-[#A9BEB4]">إحصائية الأسبوع</p>
           <p className="tabular-nums mt-1 text-2xl font-bold">{weekDhikr}</p>
         </div>
-        <div className="rounded-2xl border border-[#E2DAC7] bg-white p-5 dark:border-[#234136] dark:bg-[#10231C]">
+        <div className="noor-card p-5">
           <p className="text-xs text-[#556960] dark:text-[#A9BEB4]">إحصائية الشهر</p>
           <p className="tabular-nums mt-1 text-2xl font-bold">{monthDhikr}</p>
         </div>
-        <div className="rounded-2xl border border-[#E2DAC7] bg-white p-5 dark:border-[#234136] dark:bg-[#10231C]">
+        <div className="noor-card p-5">
           <label className="block text-xs text-[#556960] dark:text-[#A9BEB4]">الهدف اليومي</label>
           <input
             type="number"
@@ -129,7 +105,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Dedicated Weekly Creator Supplication Section */}
-      <section className="rounded-2xl border border-[#C9A23F]/40 bg-white p-6 dark:border-[#C9A23F]/30 dark:bg-[#10231C]">
+      <section className="noor-card border-[#C9A23F]/40 p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold">دعوة لصانع التطبيق (تذكير أسبوعي مستقل)</h2>
@@ -220,25 +196,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </section>
 
-      {/* Theme, Font Size & Calculation Method */}
+      {/* Font Size & Calculation Method (Theme toggle lives in top header) */}
       <section className="grid gap-6 md:grid-cols-2">
-        <div className="space-y-4 rounded-2xl border border-[#E2DAC7] bg-white p-6 dark:border-[#234136] dark:bg-[#10231C]">
-          <h2 className="text-lg font-bold">المظهر وحجم الخط</h2>
-          <div className="flex items-center justify-between">
-            <span className="text-sm">الوضع الليلي (Dark Mode)</span>
-            <button
-              type="button"
-              onClick={() => onUpdateSettings({ isDarkTheme: !settings.isDarkTheme })}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#D8CEB8] px-4 py-2 text-sm font-medium dark:border-[#234136]"
-            >
-              {settings.isDarkTheme ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              <span>{settings.isDarkTheme ? 'الوضع النهاري' : 'الوضع الليلي'}</span>
-            </button>
-          </div>
-
+        <div className="noor-card space-y-4 p-6">
+          <h2 className="text-lg font-bold">الخط العربي ومواقيت الصلاة</h2>
           <div>
             <label className="block text-sm font-medium">
-              حجم الخط العربي: <span className="tabular-nums">{Math.round(settings.arabicFontScale * 100)}%</span>
+              حجم الخط العربي:{' '}
+              <span className="tabular-nums">{Math.round(settings.arabicFontScale * 100)}%</span>
             </label>
             <input
               type="range"
@@ -270,11 +235,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {/* Independent Notification Sound Settings */}
-        <div className="space-y-4 rounded-2xl border border-[#E2DAC7] bg-white p-6 dark:border-[#234136] dark:bg-[#10231C]">
+        <div className="noor-card space-y-4 p-6">
           <h2 className="text-lg font-bold">أولوية وصوت الإشعارات المستقلة</h2>
           <p className="text-xs text-[#556960] dark:text-[#A9BEB4]">
-            يحترم التطبيق إعدادات النظام في أندرويد (الوضع الصامت وعدم الإزعاج)، ويوفر إرشاداً لمنح
-            إذن الوصول الاختياري دون إجبار.
+            يستخدم التطبيق قنوات صوتية مخصصة لكل فئة لمنع تداخل نغمة النظام الافتراضية مع الصوت المخصص، ويحترم وضع عدم الإزعاج.
           </p>
 
           {(
@@ -305,14 +269,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Isolated 4-Category Audio Engine Inspector & Local MP3 Tester */}
-      <section className="rounded-2xl border border-[#E2DAC7] bg-white p-6 dark:border-[#234136] dark:bg-[#10231C]">
+      <section className="noor-card p-6">
         <div className="flex items-center gap-2">
           <FileAudio className="h-5 w-5 text-[#135E46] dark:text-[#34B288]" />
           <h2 className="text-lg font-bold">مكتبات الصوتيات الأربع المعزولة (MP3)</h2>
         </div>
         <p className="mt-1 text-sm text-[#556960] dark:text-[#A9BEB4]">
-          كل فئة منفصلة تماماً ولا يتم استبدال صوت بأخرى. يمكنك إرفاق ملفات MP3 من جهازك لتجربة
-          التشغيل الفوري هنا، أو نسخها لاحقاً إلى مجلدات مشروع أندرويد الموضحة أدناه.
+          كل فئة منفصلة تماماً ولا يتم استبدال صوت بأخرى. يمكنك إرفاق ملفات MP3 من جهازك لتجربة التشغيل الفوري.
         </p>
 
         <div className="mt-5 grid gap-4 md:grid-cols-2">
@@ -376,7 +339,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Recently Played Audio & Language */}
       <section className="grid gap-6 md:grid-cols-2">
-        <div className="rounded-2xl border border-[#E2DAC7] bg-white p-6 dark:border-[#234136] dark:bg-[#10231C]">
+        <div className="noor-card p-6">
           <h2 className="text-lg font-bold">آخر ما تم تشغيله من الصوتيات</h2>
           {recentAudio.length === 0 ? (
             <p className="mt-2 text-sm text-[#556960] dark:text-[#A9BEB4]">
@@ -396,7 +359,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
 
-        <div className="space-y-3 rounded-2xl border border-[#E2DAC7] bg-white p-6 dark:border-[#234136] dark:bg-[#10231C]">
+        <div className="noor-card space-y-3 p-6">
           <h2 className="text-lg font-bold">خيارات اللغة وتذكير الآيات</h2>
           <div className="flex items-center justify-between">
             <span className="text-sm">لغة الواجهة الأساسية</span>
@@ -423,61 +386,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </section>
 
-      {/* Backup, Restore & Reset */}
-      <section className="rounded-2xl border border-[#E2DAC7] bg-white p-6 dark:border-[#234136] dark:bg-[#10231C]">
-        <h2 className="text-lg font-bold">النسخ الاحتياطي واستعادة الضبط</h2>
-        {backupFeedback && (
-          <p className="mt-2 text-sm font-medium text-[#135E46] dark:text-[#34B288]">
-            {backupFeedback}
+      {/* Reset Defaults (Manual Backup removed cleanly while local persistence remains automatic) */}
+      <section className="noor-card flex flex-wrap items-center justify-between gap-4 p-6">
+        <div>
+          <h2 className="text-lg font-bold">استعادة الضبط الافتراضي</h2>
+          <p className="mt-1 text-xs text-[#556960] dark:text-[#A9BEB4]">
+            يتم حفظ جميع التفضيلات والمفضلات والأذكار ونقاطك تلقائياً على جهازك.
           </p>
-        )}
-        <div className="mt-4 flex flex-wrap gap-3">
+        </div>
+
+        {!confirmReset ? (
           <button
             type="button"
-            onClick={handleDownloadBackup}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#D8CEB8] px-4 py-2 text-sm font-medium hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]"
+            onClick={() => setConfirmReset(true)}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/30"
           >
-            <Download className="h-4 w-4" />
-            <span>تصدير نسخة احتياطية (JSON)</span>
+            <RotateCcw className="h-4 w-4" />
+            <span>إعادة ضبط الإعدادات</span>
           </button>
-
-          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-[#D8CEB8] px-4 py-2 text-sm font-medium hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]">
-            <Upload className="h-4 w-4" />
-            <span>استعادة نسخة احتياطية</span>
-            <input type="file" accept="application/json" className="hidden" onChange={handleRestoreFile} />
-          </label>
-
-          {!confirmReset ? (
+        ) : (
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setConfirmReset(true)}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/30"
+              onClick={() => {
+                setConfirmReset(false);
+                onResetAll();
+              }}
+              className="min-h-[44px] rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white"
             >
-              <RotateCcw className="h-4 w-4" />
-              <span>إعادة ضبط الإعدادات</span>
+              تأكيد إعادة الضبط
             </button>
-          ) : (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmReset(false);
-                  onResetAll();
-                }}
-                className="min-h-[44px] rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white"
-              >
-                تأكيد إعادة الضبط
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="min-h-[44px] rounded-xl border border-[#D8CEB8] px-4 py-2 text-sm dark:border-[#234136]"
-              >
-                إلغاء
-              </button>
-            </div>
-          )}
-        </div>
+            <button
+              type="button"
+              onClick={() => setConfirmReset(false)}
+              className="min-h-[44px] rounded-xl border border-[#D8CEB8] px-4 py-2 text-sm dark:border-[#234136]"
+            >
+              إلغاء
+            </button>
+          </div>
+        )}
       </section>
     </div>
   );

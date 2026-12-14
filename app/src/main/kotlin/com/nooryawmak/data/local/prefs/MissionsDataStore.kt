@@ -1,0 +1,347 @@
+package com.nooryawmak.data.local.prefs
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.nooryawmak.data.model.AudioCategory
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.time.LocalDate
+
+private val Context.missionsStore: DataStore<Preferences> by preferencesDataStore(name = "noor_missions")
+
+enum class MissionKind { DHIKR, QURAN }
+
+data class DailyMissionDefinition(
+    val id: String,
+    val titleAr: String,
+    val descriptionAr: String,
+    val dhikrPhraseAr: String,
+    val targetCount: Int,
+    val rewardPoints: Int,
+    val linkedDhikrId: String? = null,
+    val kind: MissionKind = MissionKind.DHIKR
+)
+
+data class AudioStoreItem(
+    val id: String,
+    val titleAr: String,
+    val descriptionAr: String,
+    val categoryLabelAr: String,
+    val costPoints: Int,
+    val audioCategory: AudioCategory,
+    val audioFileName: String,
+    val isBundled: Boolean
+)
+
+data class AchievementBadge(
+    val id: String,
+    val titleAr: String,
+    val descriptionAr: String,
+    val unlocked: Boolean
+)
+
+@Serializable
+data class MissionHistoryEntry(
+    val dateIso: String,
+    val missionId: String,
+    val titleAr: String,
+    val points: Int
+)
+
+@Serializable
+data class MissionsState(
+    val lastResetDate: String = LocalDate.now().toString(),
+    val progressByMissionId: Map<String, Int> = emptyMap(),
+    val awardedMissionIdsToday: List<String> = emptyList(),
+    val pausedMissionIds: List<String> = emptyList(),
+    val pointsBalance: Int = 0,
+    val totalPointsEarned: Int = 0,
+    val totalMissionsCompleted: Int = 0,
+    val unlockedAudioIds: List<String> = emptyList(),
+    val completedHistory: List<MissionHistoryEntry> = emptyList()
+)
+
+object NoorMissionsCatalog {
+    val dailyMissions: List<DailyMissionDefinition> = listOf(
+        DailyMissionDefinition(
+            id = "mission_subhanallah_100",
+            titleAr = "تسبيح الله ١٠٠ مرة",
+            descriptionAr = "سبّح الله مائة مرة لينشرح صدرك وتُكتب لك مائة حسنة.",
+            dhikrPhraseAr = "سُبْحَانَ اللَّهِ",
+            targetCount = 100,
+            rewardPoints = 25,
+            linkedDhikrId = "dhikr_subhanallah",
+            kind = MissionKind.DHIKR
+        ),
+        DailyMissionDefinition(
+            id = "mission_alhamdulillah_100",
+            titleAr = "حمد الله ١٠٠ مرة",
+            descriptionAr = "الحمد لله تملأ الميزان، جدّد شكر النعم اليوم.",
+            dhikrPhraseAr = "الْحَمْدُ لِلَّهِ",
+            targetCount = 100,
+            rewardPoints = 25,
+            linkedDhikrId = "dhikr_alhamdulillah",
+            kind = MissionKind.DHIKR
+        ),
+        DailyMissionDefinition(
+            id = "mission_allahuakbar_100",
+            titleAr = "تكبير الله ١٠٠ مرة",
+            descriptionAr = "عظّم الله في قلبك ولسانك بمائة تكبيرة.",
+            dhikrPhraseAr = "اللَّهُ أَكْبَرُ",
+            targetCount = 100,
+            rewardPoints = 25,
+            linkedDhikrId = "dhikr_allahuakbar",
+            kind = MissionKind.DHIKR
+        ),
+        DailyMissionDefinition(
+            id = "mission_istighfar_100",
+            titleAr = "الاستغفار ١٠٠ مرة",
+            descriptionAr = "مفتاح الفرج والرزق والطمأنينة في يومك.",
+            dhikrPhraseAr = "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ",
+            targetCount = 100,
+            rewardPoints = 30,
+            linkedDhikrId = "dhikr_istighfar",
+            kind = MissionKind.DHIKR
+        ),
+        DailyMissionDefinition(
+            id = "mission_salawat_50",
+            titleAr = "الصلاة على النبي ﷺ ٥٠ مرة",
+            descriptionAr = "من صلى على النبي ﷺ صلاة صلى الله عليه بها عشراً.",
+            dhikrPhraseAr = "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ وَعَلَى آلِهِ وَصَحْبِهِ أَجْمَعِينَ",
+            targetCount = 50,
+            rewardPoints = 20,
+            linkedDhikrId = "dhikr_salat_nabi_full",
+            kind = MissionKind.DHIKR
+        ),
+        DailyMissionDefinition(
+            id = "mission_tasbih_combined_33",
+            titleAr = "الكلمتان الخفيفتان ٣٣ مرة",
+            descriptionAr = "كلمتان خفيفتان على اللسان ثقيلتان في الميزان حبيبتان إلى الرحمن.",
+            dhikrPhraseAr = "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ",
+            targetCount = 33,
+            rewardPoints = 15,
+            linkedDhikrId = "dhikr_tasbih_combined",
+            kind = MissionKind.DHIKR
+        ),
+        DailyMissionDefinition(
+            id = "mission_quran_daily",
+            titleAr = "ورد القراءة اليومي من القرآن",
+            descriptionAr = "اقرأ آية اليوم أو صفحة من المصحف الشريف بتدبر وخشوع.",
+            dhikrPhraseAr = "تلاوة وتدبر ورد القرآن الكريم اليومي",
+            targetCount = 1,
+            rewardPoints = 20,
+            linkedDhikrId = null,
+            kind = MissionKind.QURAN
+        )
+    )
+
+    val audioStoreItems: List<AudioStoreItem> = listOf(
+        AudioStoreItem(
+            id = "store_istighfar_sayyid",
+            titleAr = "سيد الاستغفار — تلاوة خاشعة",
+            descriptionAr = "تسجيل صوتي مخصص لسيد الاستغفار للاستماع والتكرار اليومي.",
+            categoryLabelAr = "الاستغفار",
+            costPoints = 25,
+            audioCategory = AudioCategory.DUA,
+            audioFileName = "dua_istighfar_01.mp3",
+            isBundled = true
+        ),
+        AudioStoreItem(
+            id = "store_tamaninah_dua",
+            titleAr = "دعاء طمأنينة القلب وسعة الرزق",
+            descriptionAr = "تلاوة هادئة لسكينة النفس وانشراح الصدر.",
+            categoryLabelAr = "الأدعية المأثورة",
+            costPoints = 30,
+            audioCategory = AudioCategory.DUA,
+            audioFileName = "dua_tamaninah_01.mp3",
+            isBundled = true
+        ),
+        AudioStoreItem(
+            id = "store_yunus_kurb",
+            titleAr = "دعاء ذي النون عند الكرب",
+            descriptionAr = "لا إله إلا أنت سبحانك إني كنت من الظالمين بصوت ندي.",
+            categoryLabelAr = "تفريج الكرب",
+            costPoints = 20,
+            audioCategory = AudioCategory.DUA,
+            audioFileName = "dua_yunus_01.mp3",
+            isBundled = true
+        ),
+        AudioStoreItem(
+            id = "store_salawat_full",
+            titleAr = "الصلاة على النبي ﷺ الكاملة",
+            descriptionAr = "تسجيل مخصص للصلاة والسلام على نبينا محمد ﷺ.",
+            categoryLabelAr = "الأذكار",
+            costPoints = 20,
+            audioCategory = AudioCategory.DHIKR,
+            audioFileName = "dhikr_salat_nabi_full.mp3",
+            isBundled = true
+        ),
+        AudioStoreItem(
+            id = "store_morning_evening_full",
+            titleAr = "باقة أذكار الصباح والمساء الكاملة",
+            descriptionAr = "تسجيل كامل ومطول لأذكار الصباح والمساء (سيُضاف ملف الصوت قريباً).",
+            categoryLabelAr = "قريباً",
+            costPoints = 60,
+            audioCategory = AudioCategory.DHIKR,
+            audioFileName = "dhikr_morning_evening_pack.mp3",
+            isBundled = false
+        ),
+        AudioStoreItem(
+            id = "store_ruqyah_tranquility",
+            titleAr = "تلاوة آيات السكينة والطمأنينة",
+            descriptionAr = "تلاوة مختارة لآيات السكينة من المصحف الشريف (سيُضاف ملف الصوت قريباً).",
+            categoryLabelAr = "قريباً",
+            costPoints = 75,
+            audioCategory = AudioCategory.QURAN,
+            audioFileName = "quran_tranquility_pack.mp3",
+            isBundled = false
+        )
+    )
+
+    fun badgesFor(state: MissionsState): List<AchievementBadge> = listOf(
+        AchievementBadge(
+            id = "badge_first_step",
+            titleAr = "بداية مباركة",
+            descriptionAr = "إتمام أول مهمة يومية في نور يومك",
+            unlocked = state.totalMissionsCompleted >= 1
+        ),
+        AchievementBadge(
+            id = "badge_istighfar_habit",
+            titleAr = "مواظب الذكر",
+            descriptionAr = "إتمام ٥ مهام يومية بحمد الله",
+            unlocked = state.totalMissionsCompleted >= 5
+        ),
+        AchievementBadge(
+            id = "badge_hundred_points",
+            titleAr = "قلبٌ عامر بالذكر",
+            descriptionAr = "جمع ١٠٠ نقطة من مهام الأذكار",
+            unlocked = state.totalPointsEarned >= 100
+        ),
+        AchievementBadge(
+            id = "badge_store_collector",
+            titleAr = "مُقتني الأصوات",
+            descriptionAr = "فتح تسجيل صوتي من متجر الأصوات بنقاطك",
+            unlocked = state.unlockedAudioIds.isNotEmpty()
+        )
+    )
+}
+
+class MissionsDataStore(private val context: Context) {
+    private val json = Json { ignoreUnknownKeys = true }
+    private val mutex = Mutex()
+    private val stateKey = stringPreferencesKey("missions_state_json")
+
+    val stateFlow: Flow<MissionsState> = context.missionsStore.data.map { prefs ->
+        val raw = prefs[stateKey]
+        val decoded = if (raw.isNullOrBlank()) {
+            MissionsState()
+        } else {
+            runCatching { json.decodeFromString<MissionsState>(raw) }.getOrDefault(MissionsState())
+        }
+        normalizeForToday(decoded)
+    }
+
+    private fun normalizeForToday(state: MissionsState, today: String = LocalDate.now().toString()): MissionsState {
+        return if (state.lastResetDate == today) {
+            state
+        } else {
+            state.copy(
+                lastResetDate = today,
+                progressByMissionId = emptyMap(),
+                awardedMissionIdsToday = emptyList(),
+                pausedMissionIds = emptyList()
+            )
+        }
+    }
+
+    suspend fun ensureDailyReset() {
+        mutex.withLock {
+            val current = stateFlow.first()
+            saveLocked(normalizeForToday(current))
+        }
+    }
+
+    suspend fun advanceMission(missionId: String, delta: Int = 1): DailyMissionDefinition? {
+        if (delta <= 0) return null
+        return mutex.withLock {
+            val today = LocalDate.now().toString()
+            val state = normalizeForToday(stateFlow.first(), today)
+            val def = NoorMissionsCatalog.dailyMissions.firstOrNull { it.id == missionId } ?: return@withLock null
+            if (state.pausedMissionIds.contains(missionId)) return@withLock null
+
+            val prevCount = state.progressByMissionId[missionId] ?: 0
+            val nextCount = (prevCount + delta).coerceAtMost(def.targetCount)
+            val alreadyAwarded = state.awardedMissionIdsToday.contains(missionId)
+            val newlyAwarded = nextCount >= def.targetCount && !alreadyAwarded
+
+            val updatedProgress = state.progressByMissionId.toMutableMap().apply {
+                put(missionId, nextCount)
+            }
+            val nextState = state.copy(
+                lastResetDate = today,
+                progressByMissionId = updatedProgress,
+                awardedMissionIdsToday = if (newlyAwarded) state.awardedMissionIdsToday + missionId else state.awardedMissionIdsToday,
+                pointsBalance = if (newlyAwarded) state.pointsBalance + def.rewardPoints else state.pointsBalance,
+                totalPointsEarned = if (newlyAwarded) state.totalPointsEarned + def.rewardPoints else state.totalPointsEarned,
+                totalMissionsCompleted = if (newlyAwarded) state.totalMissionsCompleted + 1 else state.totalMissionsCompleted,
+                completedHistory = if (newlyAwarded) {
+                    (listOf(MissionHistoryEntry(today, def.id, def.titleAr, def.rewardPoints)) + state.completedHistory).take(60)
+                } else {
+                    state.completedHistory
+                }
+            )
+            saveLocked(nextState)
+            if (newlyAwarded) def else null
+        }
+    }
+
+    suspend fun togglePause(missionId: String) {
+        mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            val nextPaused = if (state.pausedMissionIds.contains(missionId)) {
+                state.pausedMissionIds - missionId
+            } else {
+                state.pausedMissionIds + missionId
+            }
+            saveLocked(state.copy(pausedMissionIds = nextPaused))
+        }
+    }
+
+    suspend fun unlockStoreItem(item: AudioStoreItem): Pair<Boolean, String> {
+        return mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            if (!item.isBundled) {
+                return@withLock false to "هذا التسجيل غير متوفر حالياً وسيُضاف في تحديث قادم."
+            }
+            if (state.unlockedAudioIds.contains(item.id)) {
+                return@withLock true to "هذا التسجيل مفتوح بالفعل في مكتبتك."
+            }
+            if (state.pointsBalance < item.costPoints) {
+                val missing = item.costPoints - state.pointsBalance
+                return@withLock false to "رصيد النقاط غير كافٍ، تحتاج $missing نقطة إضافية لفتح هذا التسجيل."
+            }
+            val next = state.copy(
+                pointsBalance = state.pointsBalance - item.costPoints,
+                unlockedAudioIds = state.unlockedAudioIds + item.id
+            )
+            saveLocked(next)
+            true to "تم فتح \"${item.titleAr}\" بنجاح! تقبل الله ذكرك."
+        }
+    }
+
+    private suspend fun saveLocked(state: MissionsState) {
+        context.missionsStore.edit { prefs ->
+            prefs[stateKey] = json.encodeToString(state)
+        }
+    }
+}

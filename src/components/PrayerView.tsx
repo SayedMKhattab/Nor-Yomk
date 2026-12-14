@@ -134,7 +134,7 @@ export const PrayerView: React.FC<PrayerViewProps> = ({
           return (
             <article
               key={id}
-              className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E2DAC7] bg-white p-5 dark:border-[#234136] dark:bg-[#10231C]"
+              className="noor-card flex flex-col justify-between gap-4 p-5"
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -196,7 +196,7 @@ export const PrayerView: React.FC<PrayerViewProps> = ({
       </section>
 
       {/* Independent Qiyam Al-Layl Section with Strict Isha-to-Fajr Boundaries */}
-      <section className="rounded-2xl border border-[#E2DAC7] bg-white p-6 dark:border-[#234136] dark:bg-[#10231C]">
+      <section className="noor-card p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Moon className="h-6 w-6 text-[#C9A23F]" />

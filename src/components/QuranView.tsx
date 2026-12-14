@@ -330,7 +330,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
                 key={surah.number}
                 type="button"
                 onClick={() => setActiveSurahNumber(surah.number)}
-                className="flex min-h-[64px] items-center justify-between rounded-2xl border border-[#E2DAC7] bg-white p-4 text-right transition-colors hover:border-[#0B3D2E] dark:border-[#234136] dark:bg-[#10231C] dark:hover:border-[#34B288]"
+                className="noor-card flex min-h-[64px] items-center justify-between p-4 text-right transition-colors hover:border-[#0B3D2E] dark:hover:border-[#34B288]"
               >
                 <div className="flex items-center gap-3">
                   <span className="tabular-nums flex h-10 w-10 items-center justify-center rounded-xl bg-[#F3EDE0] text-sm font-bold text-[#0B3D2E] dark:bg-[#19332A] dark:text-[#34B288]">

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +36,7 @@ import com.nooryawmak.data.seed.IslamicContentSeed
 import com.nooryawmak.domain.prayer.PrayerTimeCalculator
 import com.nooryawmak.domain.prayer.QiyamTimeValidator
 import com.nooryawmak.ui.NoorViewModel
+import com.nooryawmak.ui.theme.NoorSurfaceCard
 
 @Composable
 fun PrayerTimesScreen(viewModel: NoorViewModel) {
@@ -56,16 +56,15 @@ fun PrayerTimesScreen(viewModel: NoorViewModel) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (audioState.isPlaying && audioState.activeCategory == AudioCategory.ADHAN) {
             item {
-                Card {
+                Spacer(modifier = Modifier.height(6.dp))
+                NoorSurfaceCard(containerColor = MaterialTheme.colorScheme.primaryContainer) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -79,24 +78,29 @@ fun PrayerTimesScreen(viewModel: NoorViewModel) {
         }
 
         item {
-            Text("مواقيت الصلاة والأذان", style = MaterialTheme.typography.headlineMedium)
-            Text("المدينة الحالية: ${schedule.cityName}", style = MaterialTheme.typography.bodyMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { viewModel.refreshLocationFromGps() }) {
-                    Text("تحديث الموقع ومواقيت الصلاة")
-                }
-                OutlinedButton(onClick = { showCityMenu = true }) {
-                    Text("اختيار مدينة")
-                }
-                DropdownMenu(expanded = showCityMenu, onDismissRequest = { showCityMenu = false }) {
-                    IslamicContentSeed.supportedCities.forEach { city ->
-                        DropdownMenuItem(
-                            text = { Text("${city.arabicName}، ${city.countryAr}") },
-                            onClick = {
-                                showCityMenu = false
-                                viewModel.selectManualCity(city)
+            Spacer(modifier = Modifier.height(6.dp))
+            NoorSurfaceCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("مواقيت الصلاة والأذان", style = MaterialTheme.typography.headlineMedium)
+                    Text("المدينة الحالية: ${schedule.cityName}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { viewModel.refreshLocationFromGps() }) {
+                            Text("تحديث الموقع")
+                        }
+                        OutlinedButton(onClick = { showCityMenu = true }) {
+                            Text("اختيار مدينة")
+                        }
+                        DropdownMenu(expanded = showCityMenu, onDismissRequest = { showCityMenu = false }) {
+                            IslamicContentSeed.supportedCities.forEach { city ->
+                                DropdownMenuItem(
+                                    text = { Text("${city.arabicName}، ${city.countryAr}") },
+                                    onClick = {
+                                        showCityMenu = false
+                                        viewModel.selectManualCity(city)
+                                    }
+                                )
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -112,11 +116,9 @@ fun PrayerTimesScreen(viewModel: NoorViewModel) {
 
             var showModeMenu by remember { mutableStateOf(false) }
 
-            Card {
+            NoorSurfaceCard {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -168,8 +170,8 @@ fun PrayerTimesScreen(viewModel: NoorViewModel) {
 
         // Independent Qiyam Al-Layl section with strict Isha..Fajr window
         item {
-            Card {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            NoorSurfaceCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

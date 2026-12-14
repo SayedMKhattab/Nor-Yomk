@@ -79,7 +79,7 @@ export const DuaView: React.FC<DuaViewProps> = ({
           return (
             <article
               key={dua.id}
-              className="flex flex-col justify-between rounded-2xl border border-[#E2DAC7] bg-white p-6 dark:border-[#234136] dark:bg-[#10231C]"
+              className="noor-card flex flex-col justify-between p-6"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">

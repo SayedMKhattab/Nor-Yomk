@@ -1,6 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Clock, Compass, Heart, Play, Sparkles, Square, Volume2 } from 'lucide-react';
+import {
+  Bell,
+  BookOpen,
+  Coins,
+  Compass,
+  Heart,
+  MapPin,
+  Play,
+  Sparkles,
+  Square,
+  Trophy,
+  Volume2,
+} from 'lucide-react';
+import { APP_IDENTITY } from '../data/islamicContent';
 import { AUDIO_CATEGORY_INFO, CategoryAudioState, isolatedAudioEngine } from '../utils/audioManager';
+import { DAILY_MISSIONS } from '../utils/missions';
 import {
   formatGregorianDateArabic,
   formatHijriDateArabic,
@@ -11,6 +25,7 @@ import {
   DhikrItem,
   DuaItem,
   HadithItem,
+  MissionsState,
   NoorAppSettings,
   NoorTab,
   PrayerDaySchedule,
@@ -26,9 +41,11 @@ interface HomeViewProps {
   duas: DuaItem[];
   surahs: QuranSurah[];
   hadiths: HadithItem[];
+  missionsState: MissionsState;
   audioState: CategoryAudioState;
   onStopAudio: () => void;
   onPlayDhikrAudio: (d: DhikrItem) => void;
+  onPlayDuaAudio: (d: DuaItem) => void;
   onNavigate: (tab: NoorTab) => void;
   onOpenHadith: () => void;
   onOpenCreatorSupport: () => void;
@@ -50,9 +67,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
   duas,
   surahs,
   hadiths,
+  missionsState,
   audioState,
   onStopAudio,
   onPlayDhikrAudio,
+  onPlayDuaAudio,
   onNavigate,
   onOpenHadith,
   onOpenCreatorSupport,
@@ -102,61 +121,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const hasDailyDhikrAudio =
     dailyDhikr !== undefined && isolatedAudioEngine.hasFile('adhkar', dailyDhikr.audioFileName);
+  const hasDailyDuaAudio =
+    dailyDua !== undefined && isolatedAudioEngine.hasFile('dua', dailyDua.audioFileName);
+
+  const completedMissionsCount = missionsState.awardedMissionIdsToday.length;
 
   return (
-    <div className="space-y-8">
-      {/* Primary Hero Anchor: Dates, Next Prayer, Live Countdown & Today's Schedule */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-bl from-[#0B3D2E] via-[#11503D] to-[#082B20] p-6 text-[#FBF8F1] sm:p-8">
-        <GeometricLattice className="pointer-events-none absolute -left-16 -top-16 h-64 w-64 text-[#C9A23F]" />
-
-        <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <p className="text-sm font-medium text-[#E2BE62]">
-              {formatHijriDateArabic(now)} · {formatGregorianDateArabic(now)}
-            </p>
-            <h1 className="mt-2 text-balance text-2xl font-bold sm:text-3xl">
-              الصلاة القادمة: {nextPrayer.label}
-            </h1>
-            <p className="mt-1 text-sm text-[#FBF8F1]/80">
-              {schedule.cityName} · موعد الأذان {formatMinutesArabic(nextPrayer.minutes)}
-            </p>
-          </div>
-
-          <div className="text-right lg:text-left">
-            <p className="text-xs text-[#FBF8F1]/75">الوقت المتبقي</p>
-            <p className="tabular-nums mt-1 text-4xl font-bold tracking-wider text-[#E2BE62]">
-              {countdown}
-            </p>
-          </div>
-        </div>
-
-        <div className="relative z-10 mt-6 grid grid-cols-3 gap-3 border-t border-white/15 pt-5 sm:grid-cols-6">
-          {ORDERED_PRAYERS.map((p) => {
-            const isNext = p.id === nextPrayer.id;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => onNavigate('prayer')}
-                className={`min-h-[44px] rounded-2xl p-3 text-center transition-colors ${
-                  isNext
-                    ? 'bg-white/18 text-[#E2BE62]'
-                    : 'bg-white/6 text-[#FBF8F1]/90 hover:bg-white/12'
-                }`}
-              >
-                <div className="text-xs opacity-80">{p.label}</div>
-                <div className="tabular-nums mt-1 text-sm font-semibold">
-                  {formatMinutesArabic(getMinutesForPrayer(schedule, p.id))}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Active Audio Bar */}
+    <div className="space-y-5">
+      {/* Active Audio Control Strip */}
       {(audioState.isPlaying || audioState.errorMessage) && (
-        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D8CEB8] bg-white p-4 dark:border-[#234136] dark:bg-[#10231C]">
+        <section className="noor-card flex flex-wrap items-center justify-between gap-4 border-[#C9A23F]/60 p-4">
           <div className="flex items-center gap-3">
             <Volume2 className="h-5 w-5 text-[#135E46] dark:text-[#34B288]" />
             <div>
@@ -165,199 +139,314 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   {AUDIO_CATEGORY_INFO[audioState.category].titleAr}
                 </p>
               )}
-              <p className="text-sm font-semibold">
-                {audioState.errorMessage ?? audioState.title}
-              </p>
+              <p className="text-sm font-semibold">{audioState.errorMessage ?? audioState.title}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onStopAudio}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700"
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-700"
           >
-            <Square className="h-4 w-4" />
+            <Square className="h-3.5 w-3.5" />
             <span>{audioState.category === 'adhan' ? 'إيقاف الأذان' : 'إيقاف الصوت'}</span>
           </button>
         </section>
       )}
 
-      {/* Reminder Status & Quick Section Access */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => onNavigate('adhkar')}
-          className="flex min-h-[44px] items-center justify-between rounded-2xl border border-[#E2DAC7] bg-white p-4 text-right transition-colors hover:border-[#135E46] dark:border-[#234136] dark:bg-[#10231C] dark:hover:border-[#34B288]"
-        >
-          <div>
-            <p className="text-xs text-[#556960] dark:text-[#A9BEB4]">تذكير الأذكار التلقائي</p>
-            <p className="mt-1 font-semibold">
-              {settings.dhikrRemindersEnabled
-                ? `مفعل · كل ${settings.dhikrIntervalMinutes} دقيقة`
-                : 'متوقف مؤقتاً'}
-            </p>
+      {/* 1. Compact Top Header: App Identity, Hijri/Gregorian Dates & Quick Controls */}
+      <section className="noor-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <h1 className="font-quran text-xl font-bold text-[#0B3D2E] dark:text-[#34B288]">
+              {APP_IDENTITY.nameAr}
+            </h1>
+            <span className="text-xs text-[#9E781C] dark:text-[#E2BE62]">
+              · {APP_IDENTITY.sloganAr}
+            </span>
           </div>
-          <Heart className="h-5 w-5 text-[#135E46] dark:text-[#34B288]" />
-        </button>
+          <p className="text-xs font-medium text-[#4A5B53] dark:text-[#B5C4BD]">
+            {formatHijriDateArabic(now)} · {formatGregorianDateArabic(now)}
+          </p>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('quran')}
-          className="flex min-h-[44px] items-center justify-between rounded-2xl border border-[#E2DAC7] bg-white p-4 text-right transition-colors hover:border-[#135E46] dark:border-[#234136] dark:bg-[#10231C] dark:hover:border-[#34B288]"
-        >
-          <div>
-            <p className="text-xs text-[#556960] dark:text-[#A9BEB4]">المصحف الشريف</p>
-            <p className="mt-1 font-semibold">114 سورة كاملة دون إنترنت</p>
-          </div>
-          <BookOpen className="h-5 w-5 text-[#135E46] dark:text-[#34B288]" />
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onNavigate('prayer')}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E2DAC7] bg-[#FBF8F1] px-3 text-xs font-medium text-[#14241E] hover:bg-[#F2ECE0] dark:border-[#234136] dark:bg-[#0A1914] dark:text-[#F3EFE6] dark:hover:bg-[#19332A]"
+          >
+            <MapPin className="h-3.5 w-3.5 text-[#135E46] dark:text-[#34B288]" />
+            <span>{schedule.cityName}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('dua')}
-          className="flex min-h-[44px] items-center justify-between rounded-2xl border border-[#E2DAC7] bg-white p-4 text-right transition-colors hover:border-[#135E46] dark:border-[#234136] dark:bg-[#10231C] dark:hover:border-[#34B288]"
-        >
-          <div>
-            <p className="text-xs text-[#556960] dark:text-[#A9BEB4]">مكتبة الأدعية</p>
-            <p className="mt-1 font-semibold">21 تصنيفاً موثقاً</p>
-          </div>
-          <Sparkles className="h-5 w-5 text-[#C9A23F]" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenHadith}
-          className="flex min-h-[44px] items-center justify-between rounded-2xl border border-[#E2DAC7] bg-white p-4 text-right transition-colors hover:border-[#135E46] dark:border-[#234136] dark:bg-[#10231C] dark:hover:border-[#34B288]"
-        >
-          <div>
-            <p className="text-xs text-[#556960] dark:text-[#A9BEB4]">الأحاديث النبوية</p>
-            <p className="mt-1 font-semibold">الكتب السبعة المعتمدة</p>
-          </div>
-          <Compass className="h-5 w-5 text-[#135E46] dark:text-[#34B288]" />
-        </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('missions')}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#C9A23F]/45 bg-[#FBF8F1] px-3 text-xs font-semibold text-[#0B3D2E] hover:bg-[#F3EDE0] dark:border-[#C9A23F]/35 dark:bg-[#162C24] dark:text-[#E2BE62]"
+          >
+            <Trophy className="h-3.5 w-3.5 text-[#C9A23F]" />
+            <span className="tabular-nums">{missionsState.pointsBalance} نقطة</span>
+          </button>
+        </div>
       </section>
 
-      {/* Daily Spiritual Content Grid */}
-      <section className="grid gap-6 lg:grid-cols-2">
-        {dailyDhikr && (
-          <article className="rounded-2xl border border-[#E2DAC7] bg-white p-6 dark:border-[#234136] dark:bg-[#10231C]">
-            <p className="text-xs font-medium text-[#135E46] dark:text-[#34B288]">
-              ذكر اليوم · {dailyDhikr.category}
+      {/* 2. Premium Next Prayer Card with Exact Time & Countdown */}
+      <section className="relative overflow-hidden rounded-3xl border border-[#C9A23F]/35 bg-gradient-to-bl from-[#0B3D2E] via-[#12533F] to-[#082B20] p-6 text-[#FBF8F1] shadow-md sm:p-7">
+        <GeometricLattice className="pointer-events-none absolute -left-16 -top-16 h-64 w-64 text-[#C9A23F]" />
+
+        <div className="relative z-10 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold text-[#E2BE62]">الصلاة القادمة</p>
+            <div className="mt-1 flex items-baseline gap-3">
+              <h2 className="text-3xl font-bold sm:text-4xl">{nextPrayer.label}</h2>
+              <span className="tabular-nums text-lg font-semibold text-[#E2BE62]">
+                {formatMinutesArabic(nextPrayer.minutes)}
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs text-[#FBF8F1]/80">
+              حسب التوقيت المحلي لمدينة {schedule.cityName}
             </p>
-            <p
-              className="font-quran mt-3 leading-relaxed"
-              style={{ fontSize: `${1.45 * settings.arabicFontScale}rem` }}
+          </div>
+
+          <div className="rounded-2xl border border-white/15 bg-black/20 px-5 py-3 text-right backdrop-blur-sm sm:text-left">
+            <p className="text-[11px] text-[#FBF8F1]/75">المتبقي على الأذان</p>
+            <p className="tabular-nums mt-0.5 text-3xl font-bold tracking-wider text-[#E2BE62] sm:text-4xl">
+              {countdown}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Compact Daily Dua / Audio Reminder Card */}
+      {dailyDua && (
+        <section className="noor-card p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFE9DA] pb-3 dark:border-[#1D382E]">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[#C9A23F]" />
+              <h2 className="text-sm font-bold text-[#0B3D2E] dark:text-[#34B288]">
+                دعاء اليوم · {dailyDua.category}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('adhkar')}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#556960] hover:text-[#0B3D2E] dark:text-[#A9BEB4] dark:hover:text-[#34B288]"
             >
-              {dailyDhikr.text}
+              <Bell className="h-3.5 w-3.5 text-[#C9A23F]" />
+              <span>
+                {settings.dhikrRemindersEnabled
+                  ? `التنبيه التلقائي: كل ${settings.dhikrIntervalMinutes} د`
+                  : 'التنبيه التلقائي متوقف'}
+              </span>
+            </button>
+          </div>
+
+          <p
+            className="font-quran mt-3 leading-relaxed"
+            style={{ fontSize: `${1.25 * settings.arabicFontScale}rem` }}
+          >
+            {dailyDua.text}
+          </p>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-[#556960] dark:text-[#A9BEB4]">
+              {dailyDua.source} · {dailyDua.reference}
             </p>
-            <p className="mt-2 text-xs text-[#556960] dark:text-[#A9BEB4]">
-              {dailyDhikr.source}
-            </p>
-            <div className="mt-5 flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => onNavigate('adhkar')}
-                className="min-h-[44px] rounded-xl bg-[#0B3D2E] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#135E46] dark:bg-[#34B288] dark:text-[#06231A]"
-              >
-                فتح عداد الأذكار
-              </button>
-              {hasDailyDhikrAudio && (
+            <div className="flex flex-wrap items-center gap-2">
+              {hasDailyDuaAudio && (
                 <button
                   type="button"
-                  onClick={() => onPlayDhikrAudio(dailyDhikr)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#D8CEB8] px-4 py-2 text-sm font-medium transition-colors hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]"
+                  onClick={() => onPlayDuaAudio(dailyDua)}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#135E46] dark:bg-[#34B288] dark:text-[#06231A]"
                 >
-                  <Play className="h-4 w-4" />
+                  <Play className="h-3.5 w-3.5" />
                   <span>استماع</span>
                 </button>
               )}
-            </div>
-          </article>
-        )}
-
-        <article className="rounded-2xl border border-[#E2DAC7] bg-white p-6 dark:border-[#234136] dark:bg-[#10231C]">
-          <p className="text-xs font-medium text-[#135E46] dark:text-[#34B288]">
-            آية اليوم {dailyVerse ? `· ${dailyVerse.surahName} · الآية ${dailyVerse.n}` : ''}
-          </p>
-          {dailyVerse ? (
-            <p
-              className="font-quran mt-3 leading-loose"
-              style={{ fontSize: `${1.4 * settings.arabicFontScale}rem` }}
-            >
-              {dailyVerse.t} ﴿{dailyVerse.n}﴾
-            </p>
-          ) : (
-            <p className="mt-3 text-sm text-[#556960]">جارٍ تحميل المصحف الشريف...</p>
-          )}
-          <div className="mt-5">
-            <button
-              type="button"
-              onClick={() => onNavigate('quran')}
-              className="min-h-[44px] rounded-xl border border-[#D8CEB8] px-4 py-2 text-sm font-medium transition-colors hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]"
-            >
-              تصفح القرآن الكريم
-            </button>
-          </div>
-        </article>
-
-        {dailyDua && (
-          <article className="rounded-2xl border border-[#E2DAC7] bg-white p-6 dark:border-[#234136] dark:bg-[#10231C]">
-            <p className="text-xs font-medium text-[#135E46] dark:text-[#34B288]">
-              دعاء اليوم · {dailyDua.category}
-            </p>
-            <p
-              className="font-quran mt-3 leading-relaxed"
-              style={{ fontSize: `${1.3 * settings.arabicFontScale}rem` }}
-            >
-              {dailyDua.text}
-            </p>
-            <p className="mt-2 text-xs text-[#556960] dark:text-[#A9BEB4]">
-              {dailyDua.source} · {dailyDua.reference}
-            </p>
-            <div className="mt-5">
               <button
                 type="button"
                 onClick={() => onNavigate('dua')}
-                className="min-h-[44px] rounded-xl border border-[#D8CEB8] px-4 py-2 text-sm font-medium transition-colors hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]"
+                className="min-h-[40px] rounded-xl border border-[#D8CEB8] px-3.5 text-xs font-medium hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]"
               >
-                المزيد من الأدعية
+                مكتبة الأدعية
               </button>
             </div>
-          </article>
-        )}
+          </div>
+        </section>
+      )}
 
-        {dailyHadith && (
-          <article className="rounded-2xl border border-[#E2DAC7] bg-white p-6 dark:border-[#234136] dark:bg-[#10231C]">
-            <p className="text-xs font-medium text-[#135E46] dark:text-[#34B288]">
-              حديث اليوم · {dailyHadith.collectionName}
-            </p>
-            <p className="mt-3 line-clamp-4 leading-relaxed text-sm sm:text-base">
-              {dailyHadith.text}
-            </p>
-            <p className="mt-3 text-xs text-[#556960] dark:text-[#A9BEB4]">
-              الراوي: {dailyHadith.narrator} · المصنف: {dailyHadith.compiler}
-            </p>
-            <div className="mt-5 flex items-center gap-3">
+      {/* 4. Equal-Spaced 6-Prayer Timetable */}
+      <section className="noor-card p-5">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-base font-bold">مواقيت الصلاة اليوم</h2>
+          <button
+            type="button"
+            onClick={() => onNavigate('prayer')}
+            className="text-xs font-semibold text-[#135E46] hover:underline dark:text-[#34B288]"
+          >
+            إعدادات الأذان
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
+          {ORDERED_PRAYERS.map((p) => {
+            const isNext = p.id === nextPrayer.id;
+            return (
               <button
+                key={p.id}
                 type="button"
-                onClick={onOpenHadith}
-                className="min-h-[44px] rounded-xl border border-[#D8CEB8] px-4 py-2 text-sm font-medium transition-colors hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]"
+                onClick={() => onNavigate('prayer')}
+                className={`flex min-h-[68px] flex-col items-center justify-center rounded-2xl border p-2.5 text-center transition-colors ${
+                  isNext
+                    ? 'border-[#C9A23F] bg-[#0B3D2E] text-[#FBF8F1] dark:border-[#E2BE62] dark:bg-[#134836]'
+                    : 'border-[#EFE9DA] bg-[#FBF8F1] text-[#14241E] hover:border-[#135E46]/40 dark:border-[#1D382E] dark:bg-[#0A1914] dark:text-[#F3EFE6]'
+                }`}
               >
-                فتح مكتبة الحديث
+                <span className={`text-xs font-medium ${isNext ? 'text-[#E2BE62]' : 'opacity-75'}`}>
+                  {p.label}
+                </span>
+                <span className="tabular-nums mt-1 text-sm font-bold">
+                  {formatMinutesArabic(getMinutesForPrayer(schedule, p.id))}
+                </span>
               </button>
-              <span className="inline-flex items-center gap-1 text-xs text-[#556960] dark:text-[#A9BEB4]">
-                <Clock className="h-3.5 w-3.5" />
-                <span>{dailyHadith.gradeSummary}</span>
-              </span>
-            </div>
-          </article>
-        )}
+            );
+          })}
+        </div>
       </section>
 
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#C9A23F]/50 bg-white p-6 dark:border-[#C9A23F]/30 dark:bg-[#10231C]">
+      {/* 5. Full-Width Daily Dhikr Card */}
+      {dailyDhikr && (
+        <article className="noor-card p-6">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold text-[#135E46] dark:text-[#34B288]">
+              ذكر اليوم · {dailyDhikr.category}
+            </p>
+            <span className="text-xs text-[#556960] dark:text-[#A9BEB4]">
+              الهدف المقترح: {dailyDhikr.customTarget}
+            </span>
+          </div>
+
+          <p
+            className="font-quran mt-4 leading-relaxed"
+            style={{ fontSize: `${1.5 * settings.arabicFontScale}rem` }}
+          >
+            {dailyDhikr.text}
+          </p>
+          <p className="mt-2 text-xs text-[#556960] dark:text-[#A9BEB4]">{dailyDhikr.source}</p>
+
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onNavigate('adhkar')}
+              className="min-h-[44px] rounded-xl bg-[#0B3D2E] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#135E46] dark:bg-[#34B288] dark:text-[#06231A]"
+            >
+              فتح عداد الأذكار
+            </button>
+            {hasDailyDhikrAudio && (
+              <button
+                type="button"
+                onClick={() => onPlayDhikrAudio(dailyDhikr)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#D8CEB8] px-4 py-2 text-sm font-medium transition-colors hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]"
+              >
+                <Play className="h-4 w-4" />
+                <span>استماع</span>
+              </button>
+            )}
+          </div>
+        </article>
+      )}
+
+      {/* 6. Full-Width Verse of the Day Card */}
+      <article className="noor-card p-6">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-bold text-[#135E46] dark:text-[#34B288]">
+            آية اليوم {dailyVerse ? `· ${dailyVerse.surahName} · الآية ${dailyVerse.n}` : ''}
+          </p>
+          <BookOpen className="h-4 w-4 text-[#C9A23F]" />
+        </div>
+
+        {dailyVerse ? (
+          <p
+            className="font-quran mt-4 leading-loose"
+            style={{ fontSize: `${1.45 * settings.arabicFontScale}rem` }}
+          >
+            {dailyVerse.t}{' '}
+            <span className="tabular-nums text-base font-bold text-[#C9A23F]">
+              ﴿{dailyVerse.n}﴾
+            </span>
+          </p>
+        ) : (
+          <p className="mt-3 text-sm text-[#556960]">جارٍ تحميل المصحف الشريف...</p>
+        )}
+
+        <div className="mt-5">
+          <button
+            type="button"
+            onClick={() => onNavigate('quran')}
+            className="min-h-[44px] rounded-xl border border-[#D8CEB8] px-5 py-2 text-sm font-medium transition-colors hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]"
+          >
+            فتح المصحف الشريف
+          </button>
+        </div>
+      </article>
+
+      {/* 7. Remaining Home Widgets Arranged Consistently */}
+      {/* Daily Missions & Audio Store Banner */}
+      <section className="noor-card flex flex-wrap items-center justify-between gap-4 border-[#C9A23F]/40 p-6">
+        <div className="flex items-start gap-3">
+          <Trophy className="mt-0.5 h-6 w-6 shrink-0 text-[#C9A23F]" />
+          <div>
+            <h2 className="text-base font-bold">مهماتي اليومية ومتجر الأصوات</h2>
+            <p className="mt-1 text-sm text-[#556960] dark:text-[#A9BEB4]">
+              أنجزت اليوم <span className="tabular-nums font-bold">{completedMissionsCount}</span> من{' '}
+              <span className="tabular-nums">{DAILY_MISSIONS.length}</span> مهام · رصيدك:{' '}
+              <span className="tabular-nums inline-flex items-center gap-1 font-bold text-[#0B3D2E] dark:text-[#E2BE62]">
+                <Coins className="h-3.5 w-3.5" />
+                {missionsState.pointsBalance} نقطة
+              </span>
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => onNavigate('missions')}
+          className="min-h-[44px] rounded-xl bg-[#0B3D2E] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#135E46] dark:bg-[#34B288] dark:text-[#06231A]"
+        >
+          متابعة المهام والمتجر
+        </button>
+      </section>
+
+      {/* Daily Hadith Card */}
+      {dailyHadith && (
+        <article className="noor-card p-6">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold text-[#135E46] dark:text-[#34B288]">
+              حديث اليوم · {dailyHadith.collectionName}
+            </p>
+            <Compass className="h-4 w-4 text-[#135E46] dark:text-[#34B288]" />
+          </div>
+          <p className="mt-3 line-clamp-4 leading-relaxed text-sm sm:text-base">{dailyHadith.text}</p>
+          <p className="mt-3 text-xs text-[#556960] dark:text-[#A9BEB4]">
+            الراوي: {dailyHadith.narrator} · المصنف: {dailyHadith.compiler} · {dailyHadith.gradeSummary}
+          </p>
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={onOpenHadith}
+              className="min-h-[44px] rounded-xl border border-[#D8CEB8] px-4 py-2 text-sm font-medium transition-colors hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]"
+            >
+              فتح مكتبة الحديث الشريف
+            </button>
+          </div>
+        </article>
+      )}
+
+      {/* Creator Support Card */}
+      <section className="noor-card flex flex-wrap items-center justify-between gap-4 border-[#C9A23F]/45 p-6">
         <div className="flex items-start gap-3">
           <Heart className="mt-0.5 h-6 w-6 shrink-0 fill-[#C9A23F] text-[#C9A23F]" />
           <div>
-            <h2 className="text-lg font-bold">دعم صاحب التطبيق</h2>
+            <h2 className="text-base font-bold">دعم صاحب التطبيق</h2>
             <p className="mt-1 text-sm text-[#556960] dark:text-[#A9BEB4]">
               ادعُ لصانع التطبيق ولوالديه وأهله وإخوته واستمع للدعاء الكامل من الصفحة المخصصة.
             </p>

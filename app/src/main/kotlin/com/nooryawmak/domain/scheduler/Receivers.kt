@@ -10,6 +10,7 @@ import com.nooryawmak.MainActivity
 import com.nooryawmak.R
 import com.nooryawmak.data.local.db.NoorDatabase
 import com.nooryawmak.data.local.prefs.SettingsDataStore
+import com.nooryawmak.data.model.AudioAvailability
 import com.nooryawmak.data.model.AudioCategory
 import com.nooryawmak.data.model.IslamicConstants
 import com.nooryawmak.data.model.NotificationSoundMode
@@ -37,6 +38,7 @@ private fun buildContentIntent(context: Context): PendingIntent {
 
 class AdhanAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        NotificationChannels.createAll(context)
         val prayerId = intent.getStringExtra(NoorSchedulers.EXTRA_PRAYER_ID) ?: return
         val modeRaw = intent.getStringExtra(NoorSchedulers.EXTRA_PRAYER_MODE) ?: PrayerNotificationMode.FULL_ADHAN.name
         val audioFile = intent.getStringExtra(NoorSchedulers.EXTRA_AUDIO_FILE).orEmpty()
@@ -45,22 +47,28 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         val mode = PrayerNotificationMode.entries.firstOrNull { it.name == modeRaw } ?: prayer.defaultMode
         if (mode == PrayerNotificationMode.DISABLED) return
 
-        val channelId = if (mode == PrayerNotificationMode.SILENT) {
-            NotificationChannels.CHANNEL_ADHAN_SILENT
-        } else {
-            NotificationChannels.CHANNEL_ADHAN
-        }
-
-        // Independent Adhan audio pipeline — never touches Dhikr/Quran/Dua folders
+        val engine = NoorAudioEngine.getInstance(context)
         var missingAudioNote = ""
         var startedPlaying = false
-        if (mode == PrayerNotificationMode.FULL_ADHAN && audioFile.isNotBlank()) {
-            val engine = NoorAudioEngine.getInstance(context)
-            val played = engine.play(AudioCategory.ADHAN, audioFile, "أذان ${prayer.arabicName}")
-            startedPlaying = played
-            if (!played) {
-                missingAudioNote = " (ملف الأذان $audioFile غير مرفق بعد — تم عرض الإشعار)"
+
+        val channelId = when (mode) {
+            PrayerNotificationMode.SILENT -> NotificationChannels.CHANNEL_ADHAN_SILENT_V2
+            PrayerNotificationMode.NORMAL_SOUND -> NotificationChannels.CHANNEL_ADHAN_NORMAL_V2
+            PrayerNotificationMode.FULL_ADHAN -> {
+                if (audioFile.isNotBlank()) {
+                    startedPlaying = engine.play(AudioCategory.ADHAN, audioFile, "أذان ${prayer.arabicName}")
+                    if (!startedPlaying) {
+                        missingAudioNote = " (ملف الأذان $audioFile غير مرفق بعد — تم عرض الإشعار)"
+                    }
+                }
+                // Channel sound is setSound(null, null) so system ringtone never overlaps Adhan MP3
+                if (startedPlaying) {
+                    NotificationChannels.CHANNEL_ADHAN_ENGINE_V2
+                } else {
+                    NotificationChannels.CHANNEL_ADHAN_NORMAL_V2
+                }
             }
+            PrayerNotificationMode.DISABLED -> return
         }
 
         val stopIntent = Intent(context, StopAudioReceiver::class.java)
@@ -87,12 +95,14 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(1000 + prayer.ordinal, builder.build())
 
-        // Reschedule next day's prayer alarms
         val prefs = SettingsDataStore(context)
         val db = NoorDatabase.getInstance(context)
         val settings = runBlocking { prefs.getSnapshot() }
         val schedule = NoorSchedulers.getOrCalculateSchedule(context, db, settings, LocalDate.now())
         NoorSchedulers.scheduleAllPrayers(context, db, settings, schedule)
+        if (settings.dhikrRemindersEnabled) {
+            NoorSchedulers.scheduleNextDhikrReminder(context, settings)
+        }
     }
 }
 
@@ -120,6 +130,83 @@ private fun selectRandomReminderCandidate(
     }
 }
 
+internal fun dispatchDhikrNotificationWithoutOverlap(
+    context: Context,
+    title: String,
+    bodyText: String,
+    category: AudioCategory,
+    audioFileName: String,
+    soundMode: NotificationSoundMode,
+    notificationId: Int
+) {
+    if (soundMode == NotificationSoundMode.DISABLED) return
+    NotificationChannels.createAll(context)
+    val engine = NoorAudioEngine.getInstance(context)
+
+    val stopIntent = Intent(context, StopAudioReceiver::class.java)
+    val stopPendingIntent = PendingIntent.getBroadcast(
+        context,
+        2999,
+        stopIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    var startedViaEngine = false
+    val channelId: String
+
+    if (soundMode == NotificationSoundMode.SILENT) {
+        channelId = NotificationChannels.CHANNEL_DHIKR_SILENT_V2
+    } else {
+        val availability = engine.checkAvailability(category, audioFileName)
+        val rawChannel = NotificationChannels.dhikrChannelForAudioFile(audioFileName)
+
+        when {
+            // 1. User-imported custom file overrides assets: play once via NoorAudioEngine on a silent channel
+            availability == AudioAvailability.AVAILABLE_USER_FILE -> {
+                startedViaEngine = engine.play(category, audioFileName, "تذكير: $bodyText")
+                channelId = NotificationChannels.CHANNEL_DHIKR_ENGINE_SILENT_V2
+            }
+            // 2. Bundled custom dhikr/dua MP3 mapped to dedicated NotificationChannel sound URI (Android plays ONCE, never overlaps)
+            rawChannel != null -> {
+                channelId = rawChannel.channelId
+            }
+            // 3. Any other asset/file not mapped to res/raw -> play via NoorAudioEngine on silent channel
+            availability == AudioAvailability.AVAILABLE_ASSET -> {
+                startedViaEngine = engine.play(category, audioFileName, "تذكير: $bodyText")
+                channelId = NotificationChannels.CHANNEL_DHIKR_ENGINE_SILENT_V2
+            }
+            // 4. Fallback missing audio -> NEVER play Android default notification ringtone; notify silently
+            else -> {
+                channelId = NotificationChannels.CHANNEL_DHIKR_SILENT_V2
+            }
+        }
+    }
+
+    val builder = NotificationCompat.Builder(context, channelId)
+        .setSmallIcon(R.drawable.ic_crescent_logo)
+        .setContentTitle(title)
+        .setContentText(bodyText)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
+        .setPriority(
+            if (soundMode == NotificationSoundMode.SILENT) {
+                NotificationCompat.PRIORITY_LOW
+            } else {
+                NotificationCompat.PRIORITY_HIGH
+            }
+        )
+        .setOnlyAlertOnce(false)
+        .setAutoCancel(true)
+        .setContentIntent(buildContentIntent(context))
+        .setDeleteIntent(stopPendingIntent)
+
+    if (startedViaEngine) {
+        builder.addAction(0, "إيقاف الصوت", stopPendingIntent)
+    }
+
+    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    nm.notify(notificationId, builder.build())
+}
+
 class DhikrAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val prefs = SettingsDataStore(context)
@@ -128,7 +215,14 @@ class DhikrAlarmReceiver : BroadcastReceiver() {
 
         if (!settings.dhikrRemindersEnabled) return
 
-        val currentHour = LocalTime.now().hour
+        val nowMs = System.currentTimeMillis()
+        // Centralized prayer pause gate: skip scheduled Dhikr delivery inside [P - 1m, P + 4m)
+        if (NoorSchedulers.isDhikrPausedByPrayer(context, settings, nowMs)) {
+            NoorSchedulers.scheduleNextDhikrReminder(context, settings)
+            return
+        }
+
+        val currentHour = LocalTime.now(NoorSchedulers.resolveZone(settings)).hour
         if (DhikrReminderSelector.isWithinActiveHours(
                 currentHour,
                 settings.dhikrActiveStartHour,
@@ -140,7 +234,7 @@ class DhikrAlarmReceiver : BroadcastReceiver() {
             val duaPool = runBlocking { db.duaDao().getAllOnce() }
                 .filter {
                     engine.checkAvailability(AudioCategory.DUA, it.audioFileName) !=
-                        com.nooryawmak.data.model.AudioAvailability.MISSING
+                        AudioAvailability.MISSING
                 }
 
             val combinedPool = buildList {
@@ -174,89 +268,45 @@ class DhikrAlarmReceiver : BroadcastReceiver() {
 
             if (chosen != null && settings.dhikrSoundMode != NotificationSoundMode.DISABLED) {
                 runBlocking { prefs.update { it.copy(lastDhikrIdShown = chosen.id) } }
-
-                var startedDhikrAudio = false
-                if (settings.dhikrSoundMode == NotificationSoundMode.AUDIO) {
-                    val candidateFile = when {
-                        engine.checkAvailability(
-                            chosen.category,
-                            chosen.audioFileName
-                        ) != com.nooryawmak.data.model.AudioAvailability.MISSING ->
-                            chosen.audioFileName
-                        chosen.category == AudioCategory.DHIKR && engine.checkAvailability(
-                            AudioCategory.DHIKR,
-                            IslamicConstants.DHIKR_NOTIFICATION_AUDIO_FILE
-                        ) != com.nooryawmak.data.model.AudioAvailability.MISSING ->
-                            IslamicConstants.DHIKR_NOTIFICATION_AUDIO_FILE
-                        else -> ""
-                    }
-                    if (candidateFile.isNotBlank()) {
-                        startedDhikrAudio = engine.play(
-                            chosen.category,
-                            candidateFile,
-                            "تذكير: ${chosen.text}"
-                        )
-                    }
-                }
-
-                val channelId = if (settings.dhikrSoundMode == NotificationSoundMode.SILENT) {
-                    NotificationChannels.CHANNEL_DHIKR_SILENT
-                } else {
-                    NotificationChannels.CHANNEL_DHIKR
-                }
-
-                val stopIntent = Intent(context, StopAudioReceiver::class.java)
-                val stopPendingIntent = PendingIntent.getBroadcast(
-                    context,
-                    2999,
-                    stopIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                dispatchDhikrNotificationWithoutOverlap(
+                    context = context,
+                    title = "اذكر الله.. تطمئن روحك",
+                    bodyText = chosen.text,
+                    category = chosen.category,
+                    audioFileName = chosen.audioFileName,
+                    soundMode = settings.dhikrSoundMode,
+                    notificationId = 2001
                 )
-
-                val builder = NotificationCompat.Builder(context, channelId)
-                    .setSmallIcon(R.drawable.ic_crescent_logo)
-                    .setContentTitle("اذكر الله.. تطمئن روحك")
-                    .setContentText(chosen.text)
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(chosen.text))
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setAutoCancel(true)
-                    .setContentIntent(buildContentIntent(context))
-                    .setDeleteIntent(stopPendingIntent)
-
-                if (startedDhikrAudio) {
-                    builder.addAction(0, "إيقاف الصوت", stopPendingIntent)
-                }
-
-                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(2001, builder.build())
             }
         }
 
-        // Schedule the next interval even if currently in sleep hours
         NoorSchedulers.scheduleNextDhikrReminder(context, settings)
     }
 }
 
 class QiyamAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        NotificationChannels.createAll(context)
         val prefs = SettingsDataStore(context)
         val db = NoorDatabase.getInstance(context)
         val settings = runBlocking { prefs.getSnapshot() }
         val qiyam = settings.qiyamConfig
         if (!qiyam.enabled || qiyam.mode == PrayerNotificationMode.DISABLED) return
 
+        var startedEngineAudio = false
         if (qiyam.mode == PrayerNotificationMode.FULL_ADHAN && qiyam.audioFileName.isNotBlank()) {
-            NoorAudioEngine.getInstance(context).play(
+            startedEngineAudio = NoorAudioEngine.getInstance(context).play(
                 AudioCategory.ADHAN,
                 qiyam.audioFileName,
                 "تنبيه قيام الليل"
             )
         }
 
-        val channelId = if (qiyam.mode == PrayerNotificationMode.SILENT) {
-            NotificationChannels.CHANNEL_ADHAN_SILENT
-        } else {
-            NotificationChannels.CHANNEL_QIYAM
+        val channelId = when {
+            qiyam.mode == PrayerNotificationMode.SILENT -> NotificationChannels.CHANNEL_ADHAN_SILENT_V2
+            startedEngineAudio -> NotificationChannels.CHANNEL_QIYAM_ENGINE_V2
+            qiyam.mode == PrayerNotificationMode.NORMAL_SOUND -> NotificationChannels.CHANNEL_QIYAM_NORMAL_V2
+            else -> NotificationChannels.CHANNEL_QIYAM_NORMAL_V2
         }
 
         val notification = NotificationCompat.Builder(context, channelId)
@@ -278,11 +328,18 @@ class QiyamAlarmReceiver : BroadcastReceiver() {
 
 class QuranDailyReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        NotificationChannels.createAll(context)
         val prefs = SettingsDataStore(context)
         val settings = runBlocking { prefs.getSnapshot() }
         if (!settings.quranDailyEnabled || settings.quranSoundMode == NotificationSoundMode.DISABLED) return
 
-        val notification = NotificationCompat.Builder(context, NotificationChannels.CHANNEL_QURAN)
+        val channelId = if (settings.quranSoundMode == NotificationSoundMode.SILENT) {
+            NotificationChannels.CHANNEL_QURAN_SILENT_V2
+        } else {
+            NotificationChannels.CHANNEL_QURAN_V2
+        }
+
+        val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_crescent_logo)
             .setContentTitle("وردك اليومي من القرآن الكريم")
             .setContentText("افتح نور يومك لقراءة الآية اليومية وتدبر معانيها")
@@ -298,6 +355,7 @@ class QuranDailyReceiver : BroadcastReceiver() {
 
 class WeeklyCreatorDuaReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        NotificationChannels.createAll(context)
         val prefs = SettingsDataStore(context)
         val settings = runBlocking { prefs.getSnapshot() }
         if (!settings.weeklyCreatorDuaEnabled ||
@@ -306,7 +364,6 @@ class WeeklyCreatorDuaReceiver : BroadcastReceiver() {
             return
         }
 
-        // Duplicate prevention guard for the current ISO week
         val today = LocalDate.now()
         val weekNumber = today.get(WeekFields.of(Locale.getDefault()).weekOfWeekBasedYear()).toLong()
         val yearWeekKey = today.year * 100L + weekNumber
@@ -323,7 +380,7 @@ class WeeklyCreatorDuaReceiver : BroadcastReceiver() {
         if (settings.weeklyCreatorDuaSoundMode == NotificationSoundMode.AUDIO) {
             val engine = NoorAudioEngine.getInstance(context)
             if (engine.checkAvailability(AudioCategory.DUA, IslamicConstants.CREATOR_SUPPORT_DUA_AUDIO_FILE) !=
-                com.nooryawmak.data.model.AudioAvailability.MISSING
+                AudioAvailability.MISSING
             ) {
                 startedAudio = engine.play(
                     AudioCategory.DUA,
@@ -352,7 +409,10 @@ class WeeklyCreatorDuaReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val builder = NotificationCompat.Builder(context, NotificationChannels.CHANNEL_WEEKLY_CREATOR)
+        val builder = NotificationCompat.Builder(
+            context,
+            NotificationChannels.CHANNEL_WEEKLY_CREATOR_ENGINE_V2
+        )
             .setSmallIcon(R.drawable.ic_crescent_logo)
             .setContentTitle("دعم صاحب التطبيق")
             .setContentText(IslamicConstants.CREATOR_SUPPLICATION_AR)

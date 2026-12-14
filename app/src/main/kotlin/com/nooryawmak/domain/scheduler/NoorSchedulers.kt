@@ -35,6 +35,10 @@ object NoorSchedulers {
     const val EXTRA_PRAYER_MODE = "extra_prayer_mode"
     const val EXTRA_AUDIO_FILE = "extra_audio_file"
 
+    fun resolveZone(settings: AppSettings): ZoneId {
+        return runCatching { ZoneId.of(settings.timeZoneId) }.getOrDefault(ZoneId.systemDefault())
+    }
+
     fun rescheduleAll(context: Context) {
         val prefs = SettingsDataStore(context)
         val db = NoorDatabase.getInstance(context)
@@ -83,6 +87,18 @@ object NoorSchedulers {
         )
     }
 
+    fun isDhikrPausedByPrayer(
+        context: Context,
+        settings: AppSettings,
+        epochMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        val db = NoorDatabase.getInstance(context)
+        val zone = resolveZone(settings)
+        return PrayerDhikrPausePolicy.isDhikrPausedAt(epochMs, zone) { date ->
+            getOrCalculateSchedule(context, db, settings, date)
+        }
+    }
+
     fun scheduleAllPrayers(
         context: Context,
         db: NoorDatabase,
@@ -90,7 +106,7 @@ object NoorSchedulers {
         todaySchedule: PrayerDaySchedule
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val zone = runCatching { ZoneId.of(settings.timeZoneId) }.getOrDefault(ZoneId.systemDefault())
+        val zone = resolveZone(settings)
         val now = ZonedDateTime.now(zone)
         val prefsMap = runBlocking { db.prayerPreferenceDao().getAllOnce().associateBy { it.prayerId } }
         val method = CalculationMethod.entries.firstOrNull { it.id == settings.calculationMethodId }
@@ -146,12 +162,21 @@ object NoorSchedulers {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        // Always cancel previous PendingIntent first to guarantee zero duplicate Dhikr alarms
         alarmManager.cancel(pi)
         if (!settings.dhikrRemindersEnabled) return
 
+        val db = NoorDatabase.getInstance(context)
+        val zone = resolveZone(settings)
         val intervalMins = DhikrReminderSelector.clampInterval(settings.dhikrIntervalMinutes)
-        val triggerMs = System.currentTimeMillis() + intervalMins * 60_000L
-        setExactAlarmCompat(alarmManager, triggerMs, pi)
+        val nextPlan = PrayerDhikrPausePolicy.computeNextEligibleTrigger(
+            nowEpochMs = System.currentTimeMillis(),
+            intervalMinutes = intervalMins,
+            zone = zone,
+            scheduleProvider = { date -> getOrCalculateSchedule(context, db, settings, date) }
+        )
+
+        setExactAlarmCompat(alarmManager, nextPlan.triggerAtEpochMs, pi)
     }
 
     fun scheduleQiyam(context: Context, settings: AppSettings, schedule: PrayerDaySchedule) {
@@ -171,7 +196,7 @@ object NoorSchedulers {
         val validation = QiyamTimeValidator.validateAgainstSchedule(qiyam.hour, qiyam.minute, schedule)
         if (!validation.isValid) return
 
-        val zone = runCatching { ZoneId.of(settings.timeZoneId) }.getOrDefault(ZoneId.systemDefault())
+        val zone = resolveZone(settings)
         val now = ZonedDateTime.now(zone)
         var target = now.toLocalDate().atTime(qiyam.hour, qiyam.minute).atZone(zone)
         if (!target.isAfter(now)) {
@@ -192,7 +217,7 @@ object NoorSchedulers {
         alarmManager.cancel(pi)
         if (!settings.quranDailyEnabled) return
 
-        val zone = runCatching { ZoneId.of(settings.timeZoneId) }.getOrDefault(ZoneId.systemDefault())
+        val zone = resolveZone(settings)
         val now = ZonedDateTime.now(zone)
         var target = now.toLocalDate().atTime(settings.quranDailyHour, settings.quranDailyMinute).atZone(zone)
         if (!target.isAfter(now)) {

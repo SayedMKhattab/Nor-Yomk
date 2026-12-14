@@ -1,4 +1,4 @@
-export type NoorTab = 'home' | 'adhkar' | 'dua' | 'quran' | 'prayer' | 'settings';
+export type NoorTab = 'home' | 'adhkar' | 'missions' | 'dua' | 'quran' | 'prayer' | 'settings';
 
 export type AudioCategory = 'adhan' | 'adhkar' | 'quran' | 'dua';
 
@@ -134,6 +134,54 @@ export interface RecentlyPlayedAudio {
   title: string;
   fileName: string;
   playedAt: number;
+}
+
+export interface DailyMissionDefinition {
+  id: string;
+  titleAr: string;
+  descriptionAr: string;
+  dhikrPhraseAr: string;
+  targetCount: number;
+  rewardPoints: number;
+  linkedDhikrId?: string;
+  kind: 'dhikr' | 'quran';
+}
+
+export interface MissionHistoryEntry {
+  dateIso: string;
+  missionId: string;
+  titleAr: string;
+  points: number;
+}
+
+export interface MissionsState {
+  lastResetDate: string;
+  progressByMissionId: Record<string, number>;
+  awardedMissionIdsToday: string[];
+  pausedMissionIds: string[];
+  pointsBalance: number;
+  totalPointsEarned: number;
+  totalMissionsCompleted: number;
+  unlockedAudioIds: string[];
+  completedHistory: MissionHistoryEntry[];
+}
+
+export interface AudioStoreItem {
+  id: string;
+  titleAr: string;
+  descriptionAr: string;
+  categoryLabelAr: string;
+  costPoints: number;
+  audioCategory: AudioCategory;
+  audioFileName: string;
+  isBundled: boolean;
+}
+
+export interface AchievementBadge {
+  id: string;
+  titleAr: string;
+  descriptionAr: string;
+  unlocked: boolean;
 }
 
 export interface NoorAppSettings {

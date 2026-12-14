@@ -1,12 +1,8 @@
 package com.nooryawmak.ui
 
 import android.app.Application
-import android.app.NotificationManager
-import android.content.Context
-import androidx.core.app.NotificationCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.nooryawmak.R
 import com.nooryawmak.data.local.db.DailyStatEntity
 import com.nooryawmak.data.local.db.DhikrEntity
 import com.nooryawmak.data.local.db.DuaEntity
@@ -16,6 +12,10 @@ import com.nooryawmak.data.local.db.PrayerPreferenceEntity
 import com.nooryawmak.data.local.db.QuranBookmarkEntity
 import com.nooryawmak.data.local.db.RecentlyPlayedEntity
 import com.nooryawmak.data.local.prefs.AppSettings
+import com.nooryawmak.data.local.prefs.AudioStoreItem
+import com.nooryawmak.data.local.prefs.MissionsDataStore
+import com.nooryawmak.data.local.prefs.MissionsState
+import com.nooryawmak.data.local.prefs.NoorMissionsCatalog
 import com.nooryawmak.data.local.prefs.SettingsDataStore
 import com.nooryawmak.data.model.AudioAvailability
 import com.nooryawmak.data.model.AudioCategory
@@ -34,8 +34,10 @@ import com.nooryawmak.domain.dhikr.DhikrReminderSelector
 import com.nooryawmak.domain.location.LocationHelper
 import com.nooryawmak.domain.prayer.PrayerTimeCalculator
 import com.nooryawmak.domain.prayer.QiyamTimeValidator
+import com.nooryawmak.domain.scheduler.DhikrChannelAudit
 import com.nooryawmak.domain.scheduler.NoorSchedulers
 import com.nooryawmak.domain.scheduler.NotificationChannels
+import com.nooryawmak.domain.scheduler.dispatchDhikrNotificationWithoutOverlap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -48,11 +50,15 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val db = NoorDatabase.getInstance(appContext)
     private val prefs = SettingsDataStore(appContext)
+    private val missionsStore = MissionsDataStore(appContext)
     private val repository = IslamicContentRepository(appContext, db)
     val audioEngine = NoorAudioEngine.getInstance(appContext)
 
     val settings: StateFlow<AppSettings> = prefs.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
+
+    val missionsState: StateFlow<MissionsState> = missionsStore.stateFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MissionsState())
 
     val adhkar: StateFlow<List<DhikrEntity>> = db.dhikrDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -96,6 +102,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             db.ensureSeeded()
+            missionsStore.ensureDailyReset()
             _surahs.value = repository.loadQuranSurahs()
             _hadiths.value = repository.loadHadiths()
             val snap = prefs.getSnapshot()
@@ -112,17 +119,75 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val next = dhikr.currentCount + 1
             db.dhikrDao().updateProgress(dhikr.id, next, 1L)
-            val todayIso = LocalDate.now().toString()
-            val current = db.dailyStatDao().getByDate(todayIso)
-            db.dailyStatDao().upsert(
-                DailyStatEntity(
-                    dateIso = todayIso,
-                    dhikrCount = (current?.dhikrCount ?: 0) + 1,
-                    quranAyahsRead = current?.quranAyahsRead ?: 0,
-                    duaReadCount = current?.duaReadCount ?: 0
-                )
-            )
+            recordDailyDhikrStat(1)
+
+            val linkedMission = NoorMissionsCatalog.dailyMissions.firstOrNull { it.linkedDhikrId == dhikr.id }
+            if (linkedMission != null) {
+                val awarded = missionsStore.advanceMission(linkedMission.id, 1)
+                if (awarded != null) {
+                    _statusMessage.value =
+                        "تقبل الله ذكرك! أتممت \"${awarded.titleAr}\" وحصلت على ${awarded.rewardPoints} نقطة."
+                }
+            }
         }
+    }
+
+    fun incrementMission(missionId: String) {
+        viewModelScope.launch {
+            val def = NoorMissionsCatalog.dailyMissions.firstOrNull { it.id == missionId } ?: return@launch
+            if (missionsState.value.pausedMissionIds.contains(missionId)) {
+                _statusMessage.value = "هذه المهمة متوقفة مؤقتاً، اضغط استئناف للمتابعة."
+                return@launch
+            }
+            if (def.linkedDhikrId != null) {
+                val matchingDhikr = adhkar.value.firstOrNull { it.id == def.linkedDhikrId }
+                if (matchingDhikr != null) {
+                    db.dhikrDao().updateProgress(matchingDhikr.id, matchingDhikr.currentCount + 1, 1L)
+                }
+                recordDailyDhikrStat(1)
+            }
+            val awarded = missionsStore.advanceMission(missionId, 1)
+            if (awarded != null) {
+                _statusMessage.value =
+                    "بارك الله فيك! أتممت \"${awarded.titleAr}\" وحصلت على ${awarded.rewardPoints} نقطة."
+            }
+        }
+    }
+
+    fun completeDailyQuranMission() {
+        viewModelScope.launch {
+            val awarded = missionsStore.advanceMission("mission_quran_daily", 1)
+            if (awarded != null) {
+                _statusMessage.value =
+                    "تقبل الله تلاوتك! أتممت ورد القرآن وحصلت على ${awarded.rewardPoints} نقطة."
+            }
+        }
+    }
+
+    fun toggleMissionPause(missionId: String) {
+        viewModelScope.launch {
+            missionsStore.togglePause(missionId)
+        }
+    }
+
+    fun unlockStoreItem(item: AudioStoreItem) {
+        viewModelScope.launch {
+            val (_, msg) = missionsStore.unlockStoreItem(item)
+            _statusMessage.value = msg
+        }
+    }
+
+    private suspend fun recordDailyDhikrStat(delta: Int) {
+        val todayIso = LocalDate.now().toString()
+        val current = db.dailyStatDao().getByDate(todayIso)
+        db.dailyStatDao().upsert(
+            DailyStatEntity(
+                dateIso = todayIso,
+                dhikrCount = (current?.dhikrCount ?: 0) + delta,
+                quranAyahsRead = current?.quranAyahsRead ?: 0,
+                duaReadCount = current?.duaReadCount ?: 0
+            )
+        )
     }
 
     fun resetDhikrCounter(dhikrId: String) {
@@ -320,45 +385,22 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
 
             prefs.update { it.copy(lastDhikrIdShown = chosen.first) }
 
-            var startedAudio = false
-            if (snap.dhikrSoundMode == NotificationSoundMode.AUDIO) {
-                val (cat, file) = chosen.third
-                val notifFile = com.nooryawmak.data.model.IslamicConstants.DHIKR_NOTIFICATION_AUDIO_FILE
-                val candidateFile = when {
-                    audioEngine.checkAvailability(cat, file) != AudioAvailability.MISSING -> file
-                    cat == AudioCategory.DHIKR &&
-                        audioEngine.checkAvailability(AudioCategory.DHIKR, notifFile) != AudioAvailability.MISSING -> notifFile
-                    else -> ""
-                }
-                if (candidateFile.isNotBlank()) {
-                    startedAudio = audioEngine.play(cat, candidateFile, "تذكير: ${chosen.second}")
-                }
-            }
-
-            val stopIntent = android.content.Intent(appContext, com.nooryawmak.domain.scheduler.StopAudioReceiver::class.java)
-            val stopPendingIntent = android.app.PendingIntent.getBroadcast(
-                appContext,
-                2998,
-                stopIntent,
-                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            val (cat, file) = chosen.third
+            dispatchDhikrNotificationWithoutOverlap(
+                context = appContext,
+                title = "اختبار تذكير نور يومك",
+                bodyText = chosen.second,
+                category = cat,
+                audioFileName = file,
+                soundMode = if (snap.dhikrSoundMode == NotificationSoundMode.DISABLED) NotificationSoundMode.AUDIO else snap.dhikrSoundMode,
+                notificationId = 2099
             )
-
-            val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val builder = NotificationCompat.Builder(appContext, NotificationChannels.CHANNEL_DHIKR)
-                .setSmallIcon(R.drawable.ic_crescent_logo)
-                .setContentTitle("اختبار تذكير نور يومك")
-                .setContentText(chosen.second)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(chosen.second))
-                .setAutoCancel(true)
-                .setDeleteIntent(stopPendingIntent)
-
-            if (startedAudio) {
-                builder.addAction(0, "إيقاف الصوت", stopPendingIntent)
-            }
-
-            nm.notify(2099, builder.build())
-            _statusMessage.value = "تم إرسال إشعار تجريبي للذكر بنجاح."
+            _statusMessage.value = "تم إرسال إشعار تجريبي للذكر بصوت مخصص دون تداخل."
         }
+    }
+
+    fun inspectNotificationChannels(): DhikrChannelAudit {
+        return NotificationChannels.inspectDhikrChannelState(appContext)
     }
 
     fun updateWeeklyCreatorDua(enabled: Boolean, dayOfWeek: Int, hour: Int, minute: Int, soundMode: NotificationSoundMode) {
@@ -373,6 +415,13 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             NoorSchedulers.scheduleWeeklyCreatorDua(appContext, prefs.getSnapshot())
+        }
+    }
+
+    fun toggleDarkTheme() {
+        viewModelScope.launch {
+            val current = settings.value
+            prefs.update { it.copy(isDarkTheme = !current.isDarkTheme) }
         }
     }
 
@@ -401,12 +450,6 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
 
     fun audioAvailability(category: AudioCategory, fileName: String): AudioAvailability {
         return audioEngine.checkAvailability(category, fileName)
-    }
-
-    fun exportBackup(onResult: (String) -> Unit) {
-        viewModelScope.launch {
-            onResult(prefs.exportBackupJson())
-        }
     }
 
     fun resetAllSettings() {
