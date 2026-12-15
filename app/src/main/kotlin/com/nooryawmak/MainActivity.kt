@@ -205,14 +205,8 @@ private fun NoorRootContent(
         if (locationGranted && !settings.hasCompletedLocationOnboarding) {
             viewModel.refreshLocationFromGps()
         }
-        val alarmMissing = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            !am.canScheduleExactAlarms()
-        } else {
-            false
-        }
-        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        val batteryRestricted = !pm.isIgnoringBatteryOptimizations(context.packageName)
+        val alarmMissing = isExactAlarmPermissionMissing(context)
+        val batteryRestricted = isBatteryOptimizationRestricted(context)
         if (alarmMissing || batteryRestricted) {
             showSpecialPermissionsDialog = true
         }
@@ -237,14 +231,8 @@ private fun NoorRootContent(
             if (needed.isNotEmpty()) {
                 runtimePermissionsLauncher.launch(needed.toTypedArray())
             } else {
-                val alarmMissing = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                    !am.canScheduleExactAlarms()
-                } else {
-                    false
-                }
-                val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-                val batteryRestricted = !pm.isIgnoringBatteryOptimizations(context.packageName)
+                val alarmMissing = isExactAlarmPermissionMissing(context)
+                val batteryRestricted = isBatteryOptimizationRestricted(context)
                 if (alarmMissing || batteryRestricted) {
                     showSpecialPermissionsDialog = true
                 }
@@ -272,14 +260,8 @@ private fun NoorRootContent(
     }
 
     if (showSpecialPermissionsDialog) {
-        val alarmMissing = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            !am.canScheduleExactAlarms()
-        } else {
-            false
-        }
-        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        val batteryRestricted = !pm.isIgnoringBatteryOptimizations(context.packageName)
+        val alarmMissing = isExactAlarmPermissionMissing(context)
+        val batteryRestricted = isBatteryOptimizationRestricted(context)
 
         AlertDialog(
             onDismissRequest = { showSpecialPermissionsDialog = false },
@@ -575,4 +557,15 @@ private fun NoorRootContent(
             }
         }
     }
+}
+
+private fun isExactAlarmPermissionMissing(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
+    return !alarmManager.canScheduleExactAlarms()
+}
+
+private fun isBatteryOptimizationRestricted(context: Context): Boolean {
+    val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+    return !powerManager.isIgnoringBatteryOptimizations(context.packageName)
 }
