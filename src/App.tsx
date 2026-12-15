@@ -138,7 +138,9 @@ export default function App() {
   } | null>(null);
 
   const [surahs, setSurahs] = useState<QuranSurah[]>([]);
+  const [tafsirs, setTafsirs] = useState<string[]>([]);
   const [hadiths, setHadiths] = useState<HadithItem[]>([]);
+  const [didTriggerStartupPerms, setDidTriggerStartupPerms] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [audioVersion, setAudioVersion] = useState(0);
   const [audioState, setAudioState] = useState<CategoryAudioState>({
@@ -181,12 +183,19 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Load verified offline Quran & Hadith JSON datasets bundled in /data/
+  // Load verified offline Quran, Tafsir Muyassar & Hadith JSON datasets bundled in /data/
   useEffect(() => {
     fetch('/data/quran_uthmani.json')
       .then((r) => r.json())
       .then((d) => {
         if (Array.isArray(d?.surahs)) setSurahs(d.surahs);
+      })
+      .catch(() => {});
+
+    fetch('/data/tafsir_muyassar.json')
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d?.ayahTafsirs)) setTafsirs(d.ayahTafsirs);
       })
       .catch(() => {});
 
@@ -576,6 +585,44 @@ export default function App() {
     );
   };
 
+  const requestAllAppPermissions = useCallback(async () => {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      try {
+        await Notification.requestPermission();
+      } catch {
+        // Ignore browser restriction if blocked
+      }
+    }
+    if (navigator.geolocation && !settings.hasCompletedLocationOnboarding) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+          const tzOffset = -new Date().getTimezoneOffset() / 60;
+          const isEgypt = lat >= 22 && lat <= 31.7 && lon >= 24.7 && lon <= 36.9;
+          updateSettings({
+            hasCompletedLocationOnboarding: true,
+            cityName: isEgypt ? 'موقعي الحالي (مصر)' : 'موقعي الحالي',
+            latitude: lat,
+            longitude: lon,
+            timeZoneOffsetHours: tzOffset,
+            calculationMethodId: isEgypt ? 'egyptian' : settings.calculationMethodId,
+          });
+          showToast('تم تفعيل أذونات الإشعارات والموقع بنجاح.');
+        },
+        () => {},
+        { enableHighAccuracy: false, timeout: 8000 }
+      );
+    }
+  }, [settings.hasCompletedLocationOnboarding, settings.calculationMethodId, updateSettings, showToast]);
+
+  useEffect(() => {
+    if (!showSplash && !didTriggerStartupPerms) {
+      setDidTriggerStartupPerms(true);
+      void requestAllAppPermissions();
+    }
+  }, [showSplash, didTriggerStartupPerms, requestAllAppPermissions]);
+
   const handlePlayIsolatedAudio = (category: AudioCategory, fileName: string, title: string) => {
     const ok = isolatedAudioEngine.play(category, fileName, title, (state) => {
       setAudioState(state);
@@ -829,29 +876,32 @@ export default function App() {
 
       {/* Main Content Workspace */}
       <main className="mx-auto max-w-6xl px-4 pt-5 pb-24 sm:px-6 md:pb-12">
-        {!settings.hasCompletedLocationOnboarding && (
+        {(!settings.hasCompletedLocationOnboarding ||
+          (typeof Notification !== 'undefined' && Notification.permission === 'default')) && (
           <section className="noor-card mb-5 flex flex-wrap items-center justify-between gap-4 border-[#C9A23F]/40 p-5">
             <div>
-              <h2 className="text-base font-bold">إعداد الموقع لمواقيت الصلاة الدقيقة</h2>
+              <h2 className="text-base font-bold">منح أذونات التطبيق (الإشعارات والموقع)</h2>
               <p className="mt-1 text-sm text-[#556960] dark:text-[#A9BEB4]">
-                يُستخدم الموقع لمرة واحدة فقط لحساب مواقيت الصلاة وحفظ جدول الشهر محلياً دون تتبع مستمر.
+                اسمح بالإشعارات والموقع لحساب مواقيت الصلاة بدقة وتنبيهك للأذان والأذكار دون تتبع مستمر.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={handleRefreshGps}
+                onClick={() => void requestAllAppPermissions()}
                 className="min-h-[44px] rounded-xl bg-[#0B3D2E] px-4 py-2 text-xs font-semibold text-white dark:bg-[#34B288] dark:text-[#06231A]"
               >
-                تحديث الموقع ومواقيت الصلاة
+                تفعيل كل الأذونات المطلوبة
               </button>
-              <button
-                type="button"
-                onClick={() => handleSelectCity(SUPPORTED_CITIES[0])}
-                className="min-h-[44px] rounded-xl border border-[#D8CEB8] px-4 py-2 text-xs font-medium dark:border-[#234136]"
-              >
-                المتابعة بالقاهرة افتراضياً
-              </button>
+              {!settings.hasCompletedLocationOnboarding && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectCity(SUPPORTED_CITIES[0])}
+                  className="min-h-[44px] rounded-xl border border-[#D8CEB8] px-4 py-2 text-xs font-medium dark:border-[#234136]"
+                >
+                  المتابعة بالقاهرة افتراضياً
+                </button>
+              )}
             </div>
           </section>
         )}
@@ -1042,6 +1092,7 @@ export default function App() {
             {activeTab === 'quran' && (
               <QuranView
                 surahs={surahs}
+                tafsirs={tafsirs}
                 bookmarks={bookmarks}
                 settings={settings}
                 pendingSurahRequest={pendingSurahRequest}

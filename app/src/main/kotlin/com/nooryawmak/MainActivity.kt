@@ -1,9 +1,20 @@
 package com.nooryawmak
 
+import android.Manifest
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +39,8 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stars
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -42,6 +55,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -57,10 +71,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nooryawmak.data.model.AudioCategory
@@ -161,11 +177,70 @@ private fun NoorRootContent(
         activeTab = NoorTab.QURAN
     }
 
+    val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val missionsState by viewModel.missionsState.collectAsStateWithLifecycle()
     val statusMsg by viewModel.statusMessage.collectAsStateWithLifecycle()
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    var didRunStartupPermissions by remember { mutableStateOf(false) }
+    var showSpecialPermissionsDialog by remember { mutableStateOf(false) }
+
+    val runtimePermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val locationGranted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (locationGranted && !settings.hasCompletedLocationOnboarding) {
+            viewModel.refreshLocationFromGps()
+        }
+        val alarmMissing = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            !am.canScheduleExactAlarms()
+        } else {
+            false
+        }
+        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val batteryRestricted = !pm.isIgnoringBatteryOptimizations(context.packageName)
+        if (alarmMissing || batteryRestricted) {
+            showSpecialPermissionsDialog = true
+        }
+    }
+
+    LaunchedEffect(showSplash) {
+        if (!showSplash && !didRunStartupPermissions) {
+            didRunStartupPermissions = true
+            val needed = buildList {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                    add(Manifest.permission.ACCESS_FINE_LOCATION)
+                }
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                    add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                }
+            }
+            if (needed.isNotEmpty()) {
+                runtimePermissionsLauncher.launch(needed.toTypedArray())
+            } else {
+                val alarmMissing = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                    !am.canScheduleExactAlarms()
+                } else {
+                    false
+                }
+                val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                val batteryRestricted = !pm.isIgnoringBatteryOptimizations(context.packageName)
+                if (alarmMissing || batteryRestricted) {
+                    showSpecialPermissionsDialog = true
+                }
+            }
+        }
+    }
 
     LaunchedEffect(statusMsg) {
         statusMsg?.let {
@@ -184,6 +259,61 @@ private fun NoorRootContent(
     if (showSplash) {
         SplashScreen(onFinished = { showSplash = false })
         return
+    }
+
+    if (showSpecialPermissionsDialog) {
+        val alarmMissing = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            !am.canScheduleExactAlarms()
+        } else {
+            false
+        }
+        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val batteryRestricted = !pm.isIgnoringBatteryOptimizations(context.packageName)
+
+        AlertDialog(
+            onDismissRequest = { showSpecialPermissionsDialog = false },
+            title = { Text("استكمال أذونات الأذان والتنبيهات") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "لضمان عمل الأذان وأذكار التذكير في موعدها الدقيق حتى عند إغلاق الشاشة، يُنصح بمنح الأذونات التالية:"
+                    )
+                    if (alarmMissing) {
+                        Text("• إذن المنبه الدقيق (الأذان في وقته)", fontWeight = FontWeight.SemiBold)
+                    }
+                    if (batteryRestricted) {
+                        Text("• استثناء التطبيق من توفير البطارية", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showSpecialPermissionsDialog = false
+                    if (alarmMissing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                            )
+                        }
+                    } else if (batteryRestricted) {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        }
+                    }
+                }) {
+                    Text("منح الأذونات الآن")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSpecialPermissionsDialog = false }) {
+                    Text("لاحقاً")
+                }
+            }
+        )
     }
 
     if (showCreatorSupportModal) {

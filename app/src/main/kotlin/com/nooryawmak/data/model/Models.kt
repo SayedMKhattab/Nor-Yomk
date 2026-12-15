@@ -121,6 +121,14 @@ data class QuranAyahDto(
 )
 
 @Serializable
+data class TafsirJsonRoot(
+    val source: String,
+    val edition: String,
+    val totalAyahs: Int,
+    val ayahTafsirs: List<String>
+)
+
+@Serializable
 data class HadithJsonRoot(
     val source: String,
     val hadiths: List<HadithDto>

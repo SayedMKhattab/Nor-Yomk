@@ -91,6 +91,9 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
     private val _surahs = MutableStateFlow<List<QuranSurahDto>>(emptyList())
     val surahs: StateFlow<List<QuranSurahDto>> = _surahs.asStateFlow()
 
+    private val _tafsirs = MutableStateFlow<List<String>>(emptyList())
+    val tafsirs: StateFlow<List<String>> = _tafsirs.asStateFlow()
+
     private val _hadiths = MutableStateFlow<List<HadithDto>>(emptyList())
     val hadiths: StateFlow<List<HadithDto>> = _hadiths.asStateFlow()
 
@@ -109,6 +112,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
             db.ensureSeeded()
             missionsStore.ensureDailyReset()
             _surahs.value = repository.loadQuranSurahs()
+            _tafsirs.value = repository.loadQuranTafsirs()
             _hadiths.value = repository.loadHadiths()
             val snap = prefs.getSnapshot()
             _todaySchedule.value = repository.cacheMonthlyPrayerSchedule(snap)

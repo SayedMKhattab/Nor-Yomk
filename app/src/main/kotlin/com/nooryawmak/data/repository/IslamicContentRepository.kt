@@ -10,6 +10,7 @@ import com.nooryawmak.data.model.HadithJsonRoot
 import com.nooryawmak.data.model.PrayerDaySchedule
 import com.nooryawmak.data.model.QuranJsonRoot
 import com.nooryawmak.data.model.QuranSurahDto
+import com.nooryawmak.data.model.TafsirJsonRoot
 import com.nooryawmak.domain.prayer.PrayerTimeCalculator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,12 +29,23 @@ class IslamicContentRepository(
     @Volatile
     private var cachedHadiths: List<HadithDto>? = null
 
+    @Volatile
+    private var cachedTafsirs: List<String>? = null
+
     suspend fun loadQuranSurahs(): List<QuranSurahDto> = withContext(Dispatchers.IO) {
         cachedSurahs?.let { return@withContext it }
         val raw = context.assets.open("data/quran_uthmani.json").bufferedReader().use { it.readText() }
         val root = json.decodeFromString<QuranJsonRoot>(raw)
         cachedSurahs = root.surahs
         root.surahs
+    }
+
+    suspend fun loadQuranTafsirs(): List<String> = withContext(Dispatchers.IO) {
+        cachedTafsirs?.let { return@withContext it }
+        val raw = context.assets.open("data/tafsir_muyassar.json").bufferedReader().use { it.readText() }
+        val root = json.decodeFromString<TafsirJsonRoot>(raw)
+        cachedTafsirs = root.ayahTafsirs
+        root.ayahTafsirs
     }
 
     suspend fun loadHadiths(): List<HadithDto> = withContext(Dispatchers.IO) {
