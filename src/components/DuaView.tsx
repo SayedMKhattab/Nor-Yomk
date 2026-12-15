@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Heart, Play, Search, Share2 } from 'lucide-react';
 import { DUA_CATEGORIES } from '../data/islamicContent';
+import { SECRET_POINTS_CODE } from '../data/skinsCatalog';
 import { isolatedAudioEngine } from '../utils/audioManager';
 import { DuaItem, NoorAppSettings } from '../types/noor';
 
@@ -11,6 +12,7 @@ interface DuaViewProps {
   onToggleFavorite: (id: string) => void;
   onPlayAudio: (dua: DuaItem) => void;
   onShare: (text: string) => void;
+  onSecretCodeEntered?: () => void;
 }
 
 export const DuaView: React.FC<DuaViewProps> = ({
@@ -20,6 +22,7 @@ export const DuaView: React.FC<DuaViewProps> = ({
   onToggleFavorite,
   onPlayAudio,
   onShare,
+  onSecretCodeEntered,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('الكل');
   const [query, setQuery] = useState('');
@@ -59,7 +62,15 @@ export const DuaView: React.FC<DuaViewProps> = ({
         <input
           type="search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            const val = e.target.value;
+            if (val.trim() === SECRET_POINTS_CODE && onSecretCodeEntered) {
+              setQuery('');
+              onSecretCodeEntered();
+              return;
+            }
+            setQuery(val);
+          }}
           placeholder="ابحث في نص الدعاء أو التصنيف أو المصدر..."
           className="min-h-[44px] w-full rounded-2xl border border-[#D8CEB8] bg-white py-2.5 pr-11 pl-4 text-sm outline-none focus:border-[#0B3D2E] dark:border-[#234136] dark:bg-[#10231C] dark:focus:border-[#34B288]"
         />

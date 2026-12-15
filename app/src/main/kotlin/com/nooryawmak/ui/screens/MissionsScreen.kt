@@ -1,6 +1,7 @@
 package com.nooryawmak.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,14 +14,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stars
@@ -40,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,19 +58,26 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nooryawmak.data.local.prefs.MissionKind
 import com.nooryawmak.data.local.prefs.NoorMissionsCatalog
+import com.nooryawmak.data.local.prefs.NoorSkinsCatalog
 import com.nooryawmak.data.local.prefs.SunnahChallengeState
 import com.nooryawmak.data.seed.PostPrayerKey
 import com.nooryawmak.domain.prayer.SunnahChallengeEvaluator
 import com.nooryawmak.ui.NoorViewModel
+import com.nooryawmak.ui.components.PageSkinPreviewBox
 import com.nooryawmak.ui.components.SunnahChallengeCard
+import com.nooryawmak.ui.components.TasbihSkinPreviewCanvas
 import com.nooryawmak.ui.theme.EmeraldDeep
 import com.nooryawmak.ui.theme.EmeraldMedium
 import com.nooryawmak.ui.theme.IvoryCanvas
 import com.nooryawmak.ui.theme.NoorSurfaceCard
 import com.nooryawmak.ui.theme.SoftGold
 import com.nooryawmak.ui.theme.SoftGoldLight
+import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.Locale
+
+private fun formatPoints(value: Int): String = NumberFormat.getNumberInstance(Locale.US).format(value)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,13 +86,20 @@ fun MissionsScreen(
     onOpenQuran: () -> Unit,
     onOpenMorningEveningAdhkar: () -> Unit = {},
     onOpenPostPrayerAdhkar: (PostPrayerKey) -> Unit = {},
+    requestedSection: String = "missions",
+    requestKey: Int = 0,
     onBack: () -> Unit
 ) {
     val missionsState by viewModel.missionsState.collectAsStateWithLifecycle()
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
     val todaySchedule by viewModel.todaySchedule.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
 
-    var activeSection by remember { mutableStateOf("missions") } // "missions" or "store"
+    var activeSection by remember { mutableStateOf(requestedSection) }
+
+    LaunchedEffect(requestKey, requestedSection) {
+        activeSection = requestedSection
+    }
 
     val totalMissions = NoorMissionsCatalog.dailyMissions.size
     val completedToday = missionsState.awardedMissionIdsToday.size
@@ -98,7 +117,7 @@ fun MissionsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("مهماتي اليومية ومتجر الأصوات") },
+                title = { Text("المهام والمتجر والأسكنات") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
@@ -142,7 +161,7 @@ fun MissionsScreen(
                                 ) {
                                     Icon(Icons.Rounded.Stars, contentDescription = null, tint = SoftGold)
                                     Text(
-                                        text = "${missionsState.pointsBalance} نقطة",
+                                        text = "${formatPoints(missionsState.pointsBalance)} نقطة",
                                         style = MaterialTheme.typography.headlineMedium,
                                         color = IvoryCanvas,
                                         fontWeight = FontWeight.Bold
@@ -188,7 +207,7 @@ fun MissionsScreen(
                                 color = SoftGold
                             )
                             Text(
-                                text = "إجمالي المكتسب: ${missionsState.totalPointsEarned} نقطة",
+                                text = "إجمالي المكتسب: ${formatPoints(missionsState.totalPointsEarned)} نقطة",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = IvoryCanvas.copy(alpha = 0.85f)
                             )
@@ -197,25 +216,35 @@ fun MissionsScreen(
                 }
             }
 
-            // Switch between Missions and Audio Store
+            // Switch between Missions, Tasbih Skins, Page Cover Skins, and Audio Store
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
                         selected = activeSection == "missions",
                         onClick = { activeSection = "missions" },
                         leadingIcon = { Icon(Icons.Rounded.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        label = { Text("مهماتي اليومية ($completedToday/$totalMissions)") },
-                        modifier = Modifier.weight(1f)
+                        label = { Text("مهماتي ($completedToday/$totalMissions)") }
+                    )
+                    FilterChip(
+                        selected = activeSection == "tasbih_skins",
+                        onClick = { activeSection = "tasbih_skins" },
+                        leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        label = { Text("أسكنات السبحة (${NoorSkinsCatalog.tasbihSkins.size})") }
+                    )
+                    FilterChip(
+                        selected = activeSection == "page_skins",
+                        onClick = { activeSection = "page_skins" },
+                        leadingIcon = { Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        label = { Text("أغلفة الصفحات (${NoorSkinsCatalog.pageCoverSkins.size})") }
                     )
                     FilterChip(
                         selected = activeSection == "store",
                         onClick = { activeSection = "store" },
                         leadingIcon = { Icon(Icons.Rounded.Storefront, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        label = { Text("متجر الأصوات") },
-                        modifier = Modifier.weight(1f)
+                        label = { Text("متجر الأصوات") }
                     )
                 }
             }
@@ -420,6 +449,232 @@ fun MissionsScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                }
+            } else if (activeSection == "tasbih_skins") {
+                item {
+                    val ownedCount = NoorSkinsCatalog.tasbihSkins.count {
+                        it.costPoints == 0 || missionsState.unlockedTasbihSkinIds.contains(it.id)
+                    }
+                    NoorSurfaceCard(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
+                        contentPadding = 14.dp
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "متجر أسكنات السبحة (${ownedCount}/${NoorSkinsCatalog.tasbihSkins.size} مملوك)",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "اختر من بين 12 خامة فاخرة من الأحجار الكريمة والأخشاب المباركة لتزيين سبحتك اليومية.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                items(NoorSkinsCatalog.tasbihSkins, key = { it.id }) { skin ->
+                    val owned = skin.costPoints == 0 || missionsState.unlockedTasbihSkinIds.contains(skin.id)
+                    val equipped = missionsState.equippedTasbihSkinId == skin.id
+                    val canAfford = missionsState.pointsBalance >= skin.costPoints
+
+                    NoorSurfaceCard(
+                        borderColor = if (equipped) MaterialTheme.colorScheme.primary
+                        else if (owned) SoftGold.copy(alpha = 0.5f)
+                        else MaterialTheme.colorScheme.outline
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TasbihSkinPreviewCanvas(
+                                skin = skin,
+                                modifier = Modifier.size(72.dp)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = skin.materialAr,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (equipped) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.secondaryContainer
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                equipped -> "مُفعّل ✓"
+                                                owned -> "مملوك"
+                                                else -> "${formatPoints(skin.costPoints)} نقطة"
+                                            },
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+
+                                Text(skin.nameAr, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = skin.descriptionAr,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
+                                if (equipped) {
+                                    OutlinedButton(
+                                        enabled = false,
+                                        onClick = {},
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("السبحة مفعّلة حالياً")
+                                    }
+                                } else if (owned) {
+                                    Button(
+                                        onClick = { viewModel.equipTasbihSkin(skin.id) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("تفعيل هذا المظهر")
+                                    }
+                                } else {
+                                    Button(
+                                        enabled = canAfford,
+                                        onClick = { viewModel.unlockTasbihSkin(skin) },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = EmeraldDeep,
+                                            contentColor = IvoryCanvas
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            if (canAfford) "شراء مقابل ${formatPoints(skin.costPoints)} نقطة"
+                                            else "ينقصك ${formatPoints(skin.costPoints - missionsState.pointsBalance)} نقطة"
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (activeSection == "page_skins") {
+                item {
+                    val ownedCount = NoorSkinsCatalog.pageCoverSkins.count {
+                        it.costPoints == 0 || missionsState.unlockedPageSkinIds.contains(it.id)
+                    }
+                    NoorSurfaceCard(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
+                        contentPadding = 14.dp
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "متجر أغلفة الصفحات (${ownedCount}/${NoorSkinsCatalog.pageCoverSkins.size} مملوك)",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "أغلفة إسلامية مزخرفة تحيط بجميع صفحات التطبيق وتُضفي طابع المصحف الشريف على القراءة.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                items(NoorSkinsCatalog.pageCoverSkins, key = { it.id }) { skin ->
+                    val owned = skin.costPoints == 0 || missionsState.unlockedPageSkinIds.contains(skin.id)
+                    val equipped = missionsState.equippedPageSkinId == skin.id
+                    val canAfford = missionsState.pointsBalance >= skin.costPoints
+
+                    NoorSurfaceCard(
+                        borderColor = if (equipped) MaterialTheme.colorScheme.primary
+                        else if (owned) SoftGold.copy(alpha = 0.5f)
+                        else MaterialTheme.colorScheme.outline
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PageSkinPreviewBox(
+                                skin = skin,
+                                isDarkTheme = settings.isDarkTheme,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(skin.nameAr, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(skin.editionAr, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (equipped) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.secondaryContainer
+                                ) {
+                                    Text(
+                                        text = when {
+                                            equipped -> "مُفعّل ✓"
+                                            owned -> "مملوك"
+                                            else -> "${formatPoints(skin.costPoints)} نقطة"
+                                        },
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = skin.descriptionAr,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            if (equipped) {
+                                OutlinedButton(
+                                    enabled = false,
+                                    onClick = {},
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("الغلاف مفعّل حالياً")
+                                }
+                            } else if (owned) {
+                                Button(
+                                    onClick = { viewModel.equipPageSkin(skin.id) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("تفعيل الغلاف")
+                                }
+                            } else {
+                                Button(
+                                    enabled = canAfford,
+                                    onClick = { viewModel.unlockPageSkin(skin) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = EmeraldDeep,
+                                        contentColor = IvoryCanvas
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        if (canAfford) "شراء مقابل ${formatPoints(skin.costPoints)} نقطة"
+                                        else "ينقصك ${formatPoints(skin.costPoints - missionsState.pointsBalance)} نقطة"
+                                    )
+                                }
+                            }
                         }
                     }
                 }

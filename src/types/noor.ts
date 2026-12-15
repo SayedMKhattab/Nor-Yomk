@@ -183,6 +183,67 @@ export interface SunnahChallengeState {
   rewardAwarded: boolean;
 }
 
+export interface TasbihState {
+  mode: 33 | 99;
+  currentCount: number;
+  rounds33: number;
+  rounds99: number;
+  totalTaps: number;
+  activePhraseId: string;
+}
+
+export interface TasbihSkinDefinition {
+  id: string;
+  nameAr: string;
+  materialAr: string;
+  descriptionAr: string;
+  costPoints: number;
+  beadBase: string;
+  beadLight: string;
+  beadDark: string;
+  beadActive: string;
+  imamColor: string;
+  dividerColor: string;
+  cordColor: string;
+  tasselColor: string;
+  ringAccent: string;
+  medallionBg: string;
+  medallionText: string;
+}
+
+export type PagePatternStyle =
+  | 'classic'
+  | 'madinah'
+  | 'andalus'
+  | 'damascus'
+  | 'ottoman'
+  | 'quds'
+  | 'night'
+  | 'pearl'
+  | 'zellige'
+  | 'saffron'
+  | 'samarkand'
+  | 'kiswa';
+
+export interface PageCoverSkinDefinition {
+  id: string;
+  nameAr: string;
+  editionAr: string;
+  descriptionAr: string;
+  costPoints: number;
+  pattern: PagePatternStyle;
+  canvasLight: string;
+  canvasDark: string;
+  borderLight: string;
+  borderDark: string;
+  accentLight: string;
+  accentDark: string;
+  headerBgLight: string;
+  headerBgDark: string;
+  mushafPaperLight: string;
+  mushafPaperDark: string;
+}
+
 export interface MissionsState {
   lastResetDate: string;
   progressByMissionId: Record<string, number>;
@@ -192,6 +253,10 @@ export interface MissionsState {
   totalPointsEarned: number;
   totalMissionsCompleted: number;
   unlockedAudioIds: string[];
+  unlockedTasbihSkinIds: string[];
+  equippedTasbihSkinId: string;
+  unlockedPageSkinIds: string[];
+  equippedPageSkinId: string;
   completedHistory: MissionHistoryEntry[];
   currentStreak: number;
   bestStreak: number;

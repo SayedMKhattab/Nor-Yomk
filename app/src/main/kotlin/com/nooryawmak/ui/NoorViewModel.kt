@@ -16,8 +16,13 @@ import com.nooryawmak.data.local.prefs.AudioStoreItem
 import com.nooryawmak.data.local.prefs.MissionsDataStore
 import com.nooryawmak.data.local.prefs.MissionsState
 import com.nooryawmak.data.local.prefs.NoorMissionsCatalog
+import com.nooryawmak.data.local.prefs.NoorSkinsCatalog
+import com.nooryawmak.data.local.prefs.PageCoverSkinDefinition
+import com.nooryawmak.data.local.prefs.SECRET_POINTS_AMOUNT
+import com.nooryawmak.data.local.prefs.SECRET_POINTS_CODE
 import com.nooryawmak.data.local.prefs.SettingsDataStore
 import com.nooryawmak.data.local.prefs.SunnahChallengeState
+import com.nooryawmak.data.local.prefs.TasbihSkinDefinition
 import com.nooryawmak.data.model.AudioAvailability
 import com.nooryawmak.data.model.AudioCategory
 import com.nooryawmak.data.model.CalculationMethod
@@ -185,6 +190,86 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
             val (_, msg) = missionsStore.unlockStoreItem(item)
             _statusMessage.value = msg
         }
+    }
+
+    fun tapTasbih() {
+        viewModelScope.launch {
+            val completedMode = missionsStore.tapTasbih()
+            recordDailyDhikrStat(1)
+            val phrase = NoorSkinsCatalog.tasbihPhrases.firstOrNull {
+                it.id == missionsState.value.tasbihPhraseId
+            }
+            phrase?.linkedMissionId?.let { missionId ->
+                val awarded = missionsStore.advanceMission(missionId, 1)
+                if (awarded != null) {
+                    _statusMessage.value =
+                        "تقبل الله ذكرك! أتممت \"${awarded.titleAr}\" وحصلت على ${awarded.rewardPoints} نقطة."
+                }
+            }
+            if (completedMode == 99) {
+                _statusMessage.value = "ما شاء الله! أتممت دورة ٩٩ تسبيحة وعاد العداد للصفر."
+            } else if (completedMode == 33) {
+                _statusMessage.value = "تقبل الله ذكرك! أتممت ٣٣ تسبيحة وعاد العداد للصفر."
+            }
+        }
+    }
+
+    fun setTasbihMode(mode: Int) {
+        viewModelScope.launch {
+            missionsStore.setTasbihMode(mode)
+        }
+    }
+
+    fun setTasbihPhrase(phraseId: String) {
+        viewModelScope.launch {
+            missionsStore.setTasbihPhrase(phraseId)
+        }
+    }
+
+    fun resetTasbih() {
+        viewModelScope.launch {
+            missionsStore.resetTasbihCurrent()
+            _statusMessage.value = "تم تصفير عداد السبحة الحالي."
+        }
+    }
+
+    fun unlockTasbihSkin(skin: TasbihSkinDefinition) {
+        viewModelScope.launch {
+            val (_, msg) = missionsStore.unlockTasbihSkin(skin)
+            _statusMessage.value = msg
+        }
+    }
+
+    fun equipTasbihSkin(skinId: String) {
+        viewModelScope.launch {
+            missionsStore.equipTasbihSkin(skinId)
+            _statusMessage.value = "تم تفعيل شكل السبحة."
+        }
+    }
+
+    fun unlockPageSkin(skin: PageCoverSkinDefinition) {
+        viewModelScope.launch {
+            val (_, msg) = missionsStore.unlockPageSkin(skin)
+            _statusMessage.value = msg
+        }
+    }
+
+    fun equipPageSkin(skinId: String) {
+        viewModelScope.launch {
+            missionsStore.equipPageSkin(skinId)
+            _statusMessage.value = "تم تفعيل غلاف الصفحات."
+        }
+    }
+
+    fun checkSecretSearchCode(rawQuery: String): Boolean {
+        if (rawQuery.trim() == SECRET_POINTS_CODE) {
+            viewModelScope.launch {
+                missionsStore.grantSecretPoints(SECRET_POINTS_AMOUNT)
+                _statusMessage.value = "تمت إضافة ١,٠٠٠,٠٠٠ نقطة إلى رصيدك بنجاح!"
+            }
+            return true
+        }
+        return false
     }
 
     fun calculateScheduleForDate(date: LocalDate): PrayerDaySchedule {

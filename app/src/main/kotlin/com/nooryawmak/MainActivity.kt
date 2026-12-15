@@ -16,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,19 +70,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nooryawmak.data.local.prefs.NoorSkinsCatalog
 import com.nooryawmak.data.model.AudioCategory
 import com.nooryawmak.data.seed.PostPrayerKey
 import com.nooryawmak.ui.NoorViewModel
+import com.nooryawmak.ui.components.PageCoverFrame
 import com.nooryawmak.ui.screens.CreatorSupportScreen
 import com.nooryawmak.ui.screens.DhikrScreen
 import com.nooryawmak.ui.screens.DuaScreen
@@ -92,8 +96,6 @@ import com.nooryawmak.ui.screens.PrayerTimesScreen
 import com.nooryawmak.ui.screens.QuranScreen
 import com.nooryawmak.ui.screens.SettingsScreen
 import com.nooryawmak.ui.screens.SplashScreen
-import com.nooryawmak.ui.theme.EmeraldDeep
-import com.nooryawmak.ui.theme.EmeraldMedium
 import com.nooryawmak.ui.theme.IvoryCanvas
 import com.nooryawmak.ui.theme.NoorYawmakTheme
 import com.nooryawmak.ui.theme.SoftGold
@@ -142,6 +144,8 @@ private fun NoorRootContent(
     var showSplash by remember { mutableStateOf(true) }
     var activeTab by remember { mutableStateOf(NoorTab.HOME) }
     var showMissionsModal by remember { mutableStateOf(false) }
+    var requestedMissionsSection by remember { mutableStateOf("missions") }
+    var missionsRequestKey by remember { mutableIntStateOf(0) }
     var showHadithModal by remember { mutableStateOf(false) }
     var showCreatorSupportModal by remember { mutableStateOf(initialOpenCreatorSupport) }
 
@@ -154,6 +158,12 @@ private fun NoorRootContent(
 
     var requestedDuaCategory by remember { mutableStateOf<String?>(null) }
     var duaRequestKey by remember { mutableIntStateOf(0) }
+
+    fun openMissionsSection(section: String = "missions") {
+        requestedMissionsSection = section
+        missionsRequestKey += 1
+        showMissionsModal = true
+    }
 
     fun openPostPrayer(prayer: PostPrayerKey) {
         showMissionsModal = false
@@ -341,6 +351,8 @@ private fun NoorRootContent(
             },
             onOpenMorningEveningAdhkar = { openMorningEveningAdhkar() },
             onOpenPostPrayerAdhkar = { prayer -> openPostPrayer(prayer) },
+            requestedSection = requestedMissionsSection,
+            requestKey = missionsRequestKey,
             onBack = { showMissionsModal = false }
         )
         return
@@ -361,20 +373,12 @@ private fun NoorRootContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Brush.linearGradient(listOf(EmeraldDeep, EmeraldMedium))),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "ن",
-                                    color = SoftGold,
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                            }
+                            Image(
+                                painter = painterResource(id = R.drawable.app_logo),
+                                contentDescription = "نور يومك",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(36.dp)
+                            )
                             Column {
                                 Text(
                                     text = "نور يومك",
@@ -391,7 +395,7 @@ private fun NoorRootContent(
                     },
                     actions = {
                         Surface(
-                            onClick = { showMissionsModal = true },
+                            onClick = { openMissionsSection("missions") },
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
                             border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.4f)),
@@ -520,7 +524,11 @@ private fun NoorRootContent(
             }
         }
     ) { innerPadding ->
-        Box(
+        val activePageSkin = NoorSkinsCatalog.getPageCoverSkin(missionsState.equippedPageSkinId)
+        PageCoverFrame(
+            skin = activePageSkin,
+            isDarkTheme = settings.isDarkTheme,
+            onOpenPageSkins = { openMissionsSection("page_skins") },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -529,7 +537,7 @@ private fun NoorRootContent(
                 NoorTab.HOME -> HomeScreen(
                     viewModel = viewModel,
                     onNavigateTab = { activeTab = it },
-                    onOpenMissions = { showMissionsModal = true },
+                    onOpenMissions = { openMissionsSection("missions") },
                     onOpenHadith = { showHadithModal = true },
                     onOpenCreatorSupport = { showCreatorSupportModal = true },
                     onOpenMorningEveningAdhkar = { openMorningEveningAdhkar() },
@@ -538,7 +546,8 @@ private fun NoorRootContent(
                 )
                 NoorTab.ADHKAR -> DhikrScreen(
                     viewModel = viewModel,
-                    onOpenMissions = { showMissionsModal = true },
+                    onOpenMissions = { openMissionsSection("missions") },
+                    onOpenTasbihSkinsStore = { openMissionsSection("tasbih_skins") },
                     requestedSectionMode = requestedDhikrMode,
                     requestedPostPrayer = requestedPostPrayer,
                     requestKey = dhikrRequestKey
@@ -550,6 +559,7 @@ private fun NoorRootContent(
                 )
                 NoorTab.QURAN -> QuranScreen(
                     viewModel = viewModel,
+                    onOpenPageSkins = { openMissionsSection("page_skins") },
                     requestedSurahNumber = requestedSurah,
                     requestKey = quranRequestKey
                 )

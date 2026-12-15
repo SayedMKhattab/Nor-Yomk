@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { QURAN_DISCOVERY_TOPICS } from '../data/islamicContent';
+import { SECRET_POINTS_CODE, getPageCoverSkin } from '../data/skinsCatalog';
 import { isolatedAudioEngine } from '../utils/audioManager';
 import { NoorAppSettings, QuranAyah, QuranBookmark, QuranSurah } from '../types/noor';
 
@@ -19,12 +20,15 @@ interface QuranViewProps {
   tafsirs?: string[];
   bookmarks: QuranBookmark[];
   settings: NoorAppSettings;
+  equippedPageSkinId?: string;
   pendingSurahRequest?: { surahNumber: number; key: number } | null;
   onSurahOpened: (surahNumber: number, ayahNumber: number) => void;
   onToggleBookmark: (surah: QuranSurah, ayahNumber: number, ayahText: string) => void;
   onPlaySurahAudio: (surah: QuranSurah) => void;
   onShare: (text: string) => void;
   onUpdateSettings: (patch: Partial<NoorAppSettings>) => void;
+  onOpenPageSkins?: () => void;
+  onSecretCodeEntered?: () => void;
 }
 
 function stripTashkeel(input: string): string {
@@ -49,13 +53,17 @@ export const QuranView: React.FC<QuranViewProps> = ({
   tafsirs = [],
   bookmarks,
   settings,
+  equippedPageSkinId,
   pendingSurahRequest,
   onSurahOpened,
   onToggleBookmark,
   onPlaySurahAudio,
   onShare,
   onUpdateSettings,
+  onOpenPageSkins,
+  onSecretCodeEntered,
 }) => {
+  const activePageSkin = useMemo(() => getPageCoverSkin(equippedPageSkinId), [equippedPageSkinId]);
   const [activeSurahNumber, setActiveSurahNumber] = useState<number | null>(null);
   const [activePageIndex, setActivePageIndex] = useState(0);
   const [viewAllPagesMode, setViewAllPagesMode] = useState(false);
@@ -219,6 +227,15 @@ export const QuranView: React.FC<QuranViewProps> = ({
             >
               {mushafSepia ? 'خلفية بيضاء' : 'ورق المصحف'}
             </button>
+            {onOpenPageSkins && (
+              <button
+                type="button"
+                onClick={onOpenPageSkins}
+                className="min-h-[40px] rounded-xl border border-[#C9A23F]/50 px-3 text-xs font-semibold text-[#8A6A18] hover:bg-[#FBF6E8] dark:border-[#C9A23F]/40 dark:text-[#E2BE62] dark:hover:bg-[#19281F]"
+              >
+                أغلفة الصفحات
+              </button>
+            )}
             {hasAudio && (
               <button
                 type="button"
@@ -264,9 +281,21 @@ export const QuranView: React.FC<QuranViewProps> = ({
             return (
               <article
                 key={pageGroup.pageNumber}
+                style={
+                  mushafSepia
+                    ? {
+                        backgroundColor: settings.isDarkTheme
+                          ? activePageSkin.mushafPaperDark
+                          : activePageSkin.mushafPaperLight,
+                        borderColor: settings.isDarkTheme
+                          ? activePageSkin.borderDark
+                          : activePageSkin.borderLight,
+                      }
+                    : undefined
+                }
                 className={`relative rounded-3xl border-2 p-5 shadow-sm sm:p-8 ${
                   mushafSepia
-                    ? 'border-[#C9A23F]/55 bg-[#FBF4E1] text-[#1F170B] dark:border-[#4A3C1E] dark:bg-[#1B1710] dark:text-[#F2E6CC]'
+                    ? 'text-[#1F170B] dark:text-[#F2E6CC]'
                     : 'border-[#E2DAC7] bg-white text-[#14241E] dark:border-[#234136] dark:bg-[#10231C] dark:text-[#F3EFE6]'
                 }`}
               >
@@ -531,7 +560,15 @@ export const QuranView: React.FC<QuranViewProps> = ({
         <input
           type="search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            const val = e.target.value;
+            if (val.trim() === SECRET_POINTS_CODE && onSecretCodeEntered) {
+              setQuery('');
+              onSecretCodeEntered();
+              return;
+            }
+            setQuery(val);
+          }}
           placeholder="ابحث باسم السورة أو بكلمات من الآية الكريمة..."
           className="min-h-[44px] w-full rounded-2xl border border-[#D8CEB8] bg-white py-2.5 pr-11 pl-4 text-sm outline-none focus:border-[#0B3D2E] dark:border-[#234136] dark:bg-[#10231C] dark:focus:border-[#34B288]"
         />

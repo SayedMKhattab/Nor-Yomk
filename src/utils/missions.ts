@@ -1,8 +1,17 @@
 import {
+  DEFAULT_PAGE_SKIN_ID,
+  DEFAULT_TASBIH_SKIN_ID,
+  SECRET_POINTS_AMOUNT,
+  TASBIH_PHRASES,
+} from '../data/skinsCatalog';
+import {
   AchievementBadge,
   AudioStoreItem,
   DailyMissionDefinition,
   MissionsState,
+  PageCoverSkinDefinition,
+  TasbihSkinDefinition,
+  TasbihState,
 } from '../types/noor';
 import { getLocalDateIso } from './prayerTimes';
 
@@ -158,11 +167,54 @@ export function createInitialMissionsState(todayIso: string = getLocalDateIso())
     totalPointsEarned: 0,
     totalMissionsCompleted: 0,
     unlockedAudioIds: [],
+    unlockedTasbihSkinIds: [DEFAULT_TASBIH_SKIN_ID],
+    equippedTasbihSkinId: DEFAULT_TASBIH_SKIN_ID,
+    unlockedPageSkinIds: [DEFAULT_PAGE_SKIN_ID],
+    equippedPageSkinId: DEFAULT_PAGE_SKIN_ID,
     completedHistory: [],
     currentStreak: 1,
     bestStreak: 1,
     lastStreakDate: todayIso,
     sunnahChallengesCompleted: 0,
+  };
+}
+
+export function createInitialTasbihState(): TasbihState {
+  return {
+    mode: 33,
+    currentCount: 0,
+    rounds33: 0,
+    rounds99: 0,
+    totalTaps: 0,
+    activePhraseId: TASBIH_PHRASES[0].id,
+  };
+}
+
+export function advanceTasbihTap(state: TasbihState): {
+  nextState: TasbihState;
+  completedRoundMode: 33 | 99 | null;
+} {
+  const target = state.mode === 99 ? 99 : 33;
+  const nextRaw = state.currentCount + 1;
+  if (nextRaw >= target) {
+    return {
+      nextState: {
+        ...state,
+        currentCount: 0,
+        rounds33: target === 33 ? state.rounds33 + 1 : state.rounds33,
+        rounds99: target === 99 ? state.rounds99 + 1 : state.rounds99,
+        totalTaps: state.totalTaps + 1,
+      },
+      completedRoundMode: target,
+    };
+  }
+  return {
+    nextState: {
+      ...state,
+      currentCount: nextRaw,
+      totalTaps: state.totalTaps + 1,
+    },
+    completedRoundMode: null,
   };
 }
 
@@ -326,6 +378,104 @@ export function unlockStoreAudioItem(
     nextState,
     ok: true,
     messageAr: `تم فتح "${item.titleAr}" بنجاح! تقبل الله ذكرك.`,
+  };
+}
+
+export function unlockTasbihSkin(
+  state: MissionsState,
+  skin: TasbihSkinDefinition
+): { nextState: MissionsState; ok: boolean; messageAr: string } {
+  const normalized = normalizeMissionsForDate(state);
+  const owned = normalized.unlockedTasbihSkinIds ?? [DEFAULT_TASBIH_SKIN_ID];
+  if (owned.includes(skin.id)) {
+    return {
+      nextState: { ...normalized, unlockedTasbihSkinIds: owned, equippedTasbihSkinId: skin.id },
+      ok: true,
+      messageAr: `تم تفعيل مظهر السبحة "${skin.nameAr}".`,
+    };
+  }
+  if (normalized.pointsBalance < skin.costPoints) {
+    const missing = skin.costPoints - normalized.pointsBalance;
+    return {
+      nextState: normalized,
+      ok: false,
+      messageAr: `رصيد النقاط غير كافٍ، ينقصك ${missing} نقطة لفتح "${skin.nameAr}".`,
+    };
+  }
+  return {
+    nextState: {
+      ...normalized,
+      pointsBalance: normalized.pointsBalance - skin.costPoints,
+      unlockedTasbihSkinIds: [...owned, skin.id],
+      equippedTasbihSkinId: skin.id,
+    },
+    ok: true,
+    messageAr: `تم شراء وتفعيل سبحة "${skin.nameAr}" بنجاح!`,
+  };
+}
+
+export function equipTasbihSkin(state: MissionsState, skinId: string): MissionsState {
+  const normalized = normalizeMissionsForDate(state);
+  const owned = normalized.unlockedTasbihSkinIds ?? [DEFAULT_TASBIH_SKIN_ID];
+  if (!owned.includes(skinId)) return normalized;
+  return {
+    ...normalized,
+    equippedTasbihSkinId: skinId,
+  };
+}
+
+export function unlockPageCoverSkin(
+  state: MissionsState,
+  skin: PageCoverSkinDefinition
+): { nextState: MissionsState; ok: boolean; messageAr: string } {
+  const normalized = normalizeMissionsForDate(state);
+  const owned = normalized.unlockedPageSkinIds ?? [DEFAULT_PAGE_SKIN_ID];
+  if (owned.includes(skin.id)) {
+    return {
+      nextState: { ...normalized, unlockedPageSkinIds: owned, equippedPageSkinId: skin.id },
+      ok: true,
+      messageAr: `تم تفعيل غلاف الصفحات "${skin.nameAr}".`,
+    };
+  }
+  if (normalized.pointsBalance < skin.costPoints) {
+    const missing = skin.costPoints - normalized.pointsBalance;
+    return {
+      nextState: normalized,
+      ok: false,
+      messageAr: `رصيد النقاط غير كافٍ، ينقصك ${missing} نقطة لفتح "${skin.nameAr}".`,
+    };
+  }
+  return {
+    nextState: {
+      ...normalized,
+      pointsBalance: normalized.pointsBalance - skin.costPoints,
+      unlockedPageSkinIds: [...owned, skin.id],
+      equippedPageSkinId: skin.id,
+    },
+    ok: true,
+    messageAr: `تم شراء وتفعيل غلاف "${skin.nameAr}" بنجاح!`,
+  };
+}
+
+export function equipPageCoverSkin(state: MissionsState, skinId: string): MissionsState {
+  const normalized = normalizeMissionsForDate(state);
+  const owned = normalized.unlockedPageSkinIds ?? [DEFAULT_PAGE_SKIN_ID];
+  if (!owned.includes(skinId)) return normalized;
+  return {
+    ...normalized,
+    equippedPageSkinId: skinId,
+  };
+}
+
+export function grantSecretPoints(
+  state: MissionsState,
+  amount: number = SECRET_POINTS_AMOUNT
+): MissionsState {
+  const normalized = normalizeMissionsForDate(state);
+  return {
+    ...normalized,
+    pointsBalance: normalized.pointsBalance + amount,
+    totalPointsEarned: normalized.totalPointsEarned + amount,
   };
 }
 

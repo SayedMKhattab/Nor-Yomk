@@ -98,6 +98,16 @@ data class MissionsState(
     val totalPointsEarned: Int = 0,
     val totalMissionsCompleted: Int = 0,
     val unlockedAudioIds: List<String> = emptyList(),
+    val unlockedTasbihSkinIds: List<String> = listOf(DEFAULT_TASBIH_SKIN_ID),
+    val equippedTasbihSkinId: String = DEFAULT_TASBIH_SKIN_ID,
+    val unlockedPageSkinIds: List<String> = listOf(DEFAULT_PAGE_SKIN_ID),
+    val equippedPageSkinId: String = DEFAULT_PAGE_SKIN_ID,
+    val tasbihMode: Int = 33,
+    val tasbihCount: Int = 0,
+    val tasbihRounds33: Int = 0,
+    val tasbihRounds99: Int = 0,
+    val tasbihTotalTaps: Long = 0L,
+    val tasbihPhraseId: String = "subhanallah",
     val completedHistory: List<MissionHistoryEntry> = emptyList(),
     val currentStreak: Int = 1,
     val bestStreak: Int = 1,
@@ -466,6 +476,124 @@ class MissionsDataStore(private val context: Context) {
             )
             saveLocked(next)
             true to "تم فتح \"${item.titleAr}\" بنجاح! تقبل الله ذكرك."
+        }
+    }
+
+    suspend fun tapTasbih(): Int? {
+        return mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            val target = if (state.tasbihMode == 99) 99 else 33
+            val nextRaw = state.tasbihCount + 1
+            val completedMode = if (nextRaw >= target) target else null
+            val next = state.copy(
+                tasbihCount = if (completedMode != null) 0 else nextRaw,
+                tasbihRounds33 = if (completedMode == 33) state.tasbihRounds33 + 1 else state.tasbihRounds33,
+                tasbihRounds99 = if (completedMode == 99) state.tasbihRounds99 + 1 else state.tasbihRounds99,
+                tasbihTotalTaps = state.tasbihTotalTaps + 1L
+            )
+            saveLocked(next)
+            completedMode
+        }
+    }
+
+    suspend fun setTasbihMode(mode: Int) {
+        val resolved = if (mode == 99) 99 else 33
+        mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            val nextCount = if (state.tasbihCount >= resolved) state.tasbihCount % resolved else state.tasbihCount
+            saveLocked(state.copy(tasbihMode = resolved, tasbihCount = nextCount))
+        }
+    }
+
+    suspend fun setTasbihPhrase(phraseId: String) {
+        mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            saveLocked(state.copy(tasbihPhraseId = phraseId))
+        }
+    }
+
+    suspend fun resetTasbihCurrent() {
+        mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            saveLocked(state.copy(tasbihCount = 0))
+        }
+    }
+
+    suspend fun unlockTasbihSkin(skin: TasbihSkinDefinition): Pair<Boolean, String> {
+        return mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            val owned = (state.unlockedTasbihSkinIds + DEFAULT_TASBIH_SKIN_ID).distinct()
+            if (owned.contains(skin.id)) {
+                saveLocked(state.copy(unlockedTasbihSkinIds = owned, equippedTasbihSkinId = skin.id))
+                return@withLock true to "تم تفعيل مظهر السبحة \"${skin.nameAr}\"."
+            }
+            if (state.pointsBalance < skin.costPoints) {
+                val missing = skin.costPoints - state.pointsBalance
+                return@withLock false to "رصيد النقاط غير كافٍ، ينقصك $missing نقطة."
+            }
+            saveLocked(
+                state.copy(
+                    pointsBalance = state.pointsBalance - skin.costPoints,
+                    unlockedTasbihSkinIds = (owned + skin.id).distinct(),
+                    equippedTasbihSkinId = skin.id
+                )
+            )
+            true to "تم شراء وتفعيل سبحة \"${skin.nameAr}\" بنجاح!"
+        }
+    }
+
+    suspend fun equipTasbihSkin(skinId: String) {
+        mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            val owned = (state.unlockedTasbihSkinIds + DEFAULT_TASBIH_SKIN_ID).distinct()
+            if (owned.contains(skinId)) {
+                saveLocked(state.copy(unlockedTasbihSkinIds = owned, equippedTasbihSkinId = skinId))
+            }
+        }
+    }
+
+    suspend fun unlockPageSkin(skin: PageCoverSkinDefinition): Pair<Boolean, String> {
+        return mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            val owned = (state.unlockedPageSkinIds + DEFAULT_PAGE_SKIN_ID).distinct()
+            if (owned.contains(skin.id)) {
+                saveLocked(state.copy(unlockedPageSkinIds = owned, equippedPageSkinId = skin.id))
+                return@withLock true to "تم تفعيل غلاف الصفحات \"${skin.nameAr}\"."
+            }
+            if (state.pointsBalance < skin.costPoints) {
+                val missing = skin.costPoints - state.pointsBalance
+                return@withLock false to "رصيد النقاط غير كافٍ، ينقصك $missing نقطة."
+            }
+            saveLocked(
+                state.copy(
+                    pointsBalance = state.pointsBalance - skin.costPoints,
+                    unlockedPageSkinIds = (owned + skin.id).distinct(),
+                    equippedPageSkinId = skin.id
+                )
+            )
+            true to "تم شراء وتفعيل غلاف \"${skin.nameAr}\" بنجاح!"
+        }
+    }
+
+    suspend fun equipPageSkin(skinId: String) {
+        mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            val owned = (state.unlockedPageSkinIds + DEFAULT_PAGE_SKIN_ID).distinct()
+            if (owned.contains(skinId)) {
+                saveLocked(state.copy(unlockedPageSkinIds = owned, equippedPageSkinId = skinId))
+            }
+        }
+    }
+
+    suspend fun grantSecretPoints(amount: Int = SECRET_POINTS_AMOUNT) {
+        mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            saveLocked(
+                state.copy(
+                    pointsBalance = state.pointsBalance + amount,
+                    totalPointsEarned = state.totalPointsEarned + amount
+                )
+            )
         }
     }
 

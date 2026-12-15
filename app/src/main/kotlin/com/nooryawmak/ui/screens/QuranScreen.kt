@@ -62,6 +62,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nooryawmak.data.local.prefs.NoorSkinsCatalog
 import com.nooryawmak.data.model.AudioAvailability
 import com.nooryawmak.data.model.AudioCategory
 import com.nooryawmak.data.model.QuranAyahDto
@@ -89,6 +90,7 @@ private data class MushafPageGroup(
 @Composable
 fun QuranScreen(
     viewModel: NoorViewModel,
+    onOpenPageSkins: () -> Unit = {},
     requestedSurahNumber: Int? = null,
     requestKey: Int = 0
 ) {
@@ -96,6 +98,8 @@ fun QuranScreen(
     val tafsirs by viewModel.tafsirs.collectAsStateWithLifecycle()
     val bookmarks by viewModel.quranBookmarks.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val missionsState by viewModel.missionsState.collectAsStateWithLifecycle()
+    val activePageSkin = NoorSkinsCatalog.getPageCoverSkin(missionsState.equippedPageSkinId)
     val context = LocalContext.current
 
     var selectedSurah by remember { mutableStateOf<QuranSurahDto?>(null) }
@@ -348,6 +352,11 @@ fun QuranScreen(
                             onClick = { mushafSepia = !mushafSepia },
                             label = { Text(if (mushafSepia) "ورق المصحف" else "خلفية قياسية") }
                         )
+                        FilterChip(
+                            selected = false,
+                            onClick = onOpenPageSkins,
+                            label = { Text("أغلفة الصفحات") }
+                        )
                     }
                 }
             }
@@ -390,7 +399,7 @@ fun QuranScreen(
                 items(visiblePages, key = { it.pageNumber }) { pageGroup ->
                     val startsAtBeginning = pageGroup.ayahs.firstOrNull()?.n == 1
                     val pageBg = if (mushafSepia) {
-                        if (settings.isDarkTheme) Color(0xFF1B1710) else Color(0xFFFBF4E1)
+                        if (settings.isDarkTheme) activePageSkin.mushafPaperDark else activePageSkin.mushafPaperLight
                     } else {
                         MaterialTheme.colorScheme.surface
                     }
@@ -399,7 +408,8 @@ fun QuranScreen(
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     }
-                    val accentGold = if (settings.isDarkTheme) Color(0xFFE2BE62) else Color(0xFF8A6A18)
+                    val accentGold = if (settings.isDarkTheme) activePageSkin.accentDark else activePageSkin.accentLight
+                    val pageBorder = if (settings.isDarkTheme) activePageSkin.borderDark else activePageSkin.borderLight
                     val highlightBg = if (settings.isDarkTheme) {
                         Color(0xFFC9A23F).copy(alpha = 0.28f)
                     } else {
@@ -409,7 +419,7 @@ fun QuranScreen(
                     Surface(
                         shape = RoundedCornerShape(24.dp),
                         color = pageBg,
-                        border = BorderStroke(1.5.dp, SoftGold.copy(alpha = 0.55f)),
+                        border = BorderStroke(1.6.dp, pageBorder.copy(alpha = 0.7f)),
                         shadowElevation = 2.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -624,7 +634,13 @@ fun QuranScreen(
 
         OutlinedTextField(
             value = searchQuery,
-            onValueChange = { searchQuery = it },
+            onValueChange = {
+                if (viewModel.checkSecretSearchCode(it)) {
+                    searchQuery = ""
+                } else {
+                    searchQuery = it
+                }
+            },
             label = { Text("ابحث باسم السورة أو نص الآية") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()

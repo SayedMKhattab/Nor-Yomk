@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, Heart, Search, Share2 } from 'lucide-react';
+import { SECRET_POINTS_CODE } from '../data/skinsCatalog';
 import { HadithItem, NoorAppSettings } from '../types/noor';
 
 interface HadithViewProps {
@@ -9,6 +10,7 @@ interface HadithViewProps {
   onToggleFavorite: (id: string) => void;
   onShare: (text: string) => void;
   onBack: () => void;
+  onSecretCodeEntered?: () => void;
 }
 
 export const HadithView: React.FC<HadithViewProps> = ({
@@ -18,6 +20,7 @@ export const HadithView: React.FC<HadithViewProps> = ({
   onToggleFavorite,
   onShare,
   onBack,
+  onSecretCodeEntered,
 }) => {
   const [selectedCollection, setSelectedCollection] = useState<string>('الكل');
   const [query, setQuery] = useState('');
@@ -65,7 +68,15 @@ export const HadithView: React.FC<HadithViewProps> = ({
         <input
           type="search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            const val = e.target.value;
+            if (val.trim() === SECRET_POINTS_CODE && onSecretCodeEntered) {
+              setQuery('');
+              onSecretCodeEntered();
+              return;
+            }
+            setQuery(val);
+          }}
           placeholder="ابحث في متن الحديث أو الراوي أو اسم الكتاب..."
           className="min-h-[44px] w-full rounded-2xl border border-[#D8CEB8] bg-white py-2.5 pr-11 pl-4 text-sm outline-none focus:border-[#0B3D2E] dark:border-[#234136] dark:bg-[#10231C] dark:focus:border-[#34B288]"
         />

@@ -85,7 +85,13 @@ fun DuaScreen(
 
         OutlinedTextField(
             value = searchQuery,
-            onValueChange = { searchQuery = it },
+            onValueChange = {
+                if (viewModel.checkSecretSearchCode(it)) {
+                    searchQuery = ""
+                } else {
+                    searchQuery = it
+                }
+            },
             label = { Text("ابحث في الأدعية") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()

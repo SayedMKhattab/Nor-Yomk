@@ -1,5 +1,9 @@
 import { DEFAULT_PRAYER_SETTINGS, INITIAL_ADHKAR, INITIAL_DUAS } from '../data/islamicContent';
 import {
+  DEFAULT_PAGE_SKIN_ID,
+  DEFAULT_TASBIH_SKIN_ID,
+} from '../data/skinsCatalog';
+import {
   DailyStat,
   DhikrItem,
   DuaItem,
@@ -12,8 +16,13 @@ import {
   QuranBookmark,
   RecentlyPlayedAudio,
   SunnahChallengeState,
+  TasbihState,
 } from '../types/noor';
-import { createInitialMissionsState, normalizeMissionsForDate } from './missions';
+import {
+  createInitialMissionsState,
+  createInitialTasbihState,
+  normalizeMissionsForDate,
+} from './missions';
 import { getLocalDateIso } from './prayerTimes';
 import { createDefaultSunnahChallengeState } from './sunnahChallenge';
 
@@ -30,6 +39,7 @@ const KEYS = {
   MISSIONS: 'noor_missions_v1',
   POST_PRAYER: 'noor_post_prayer_v1',
   SUNNAH_CHALLENGE: 'noor_sunnah_challenge_v1',
+  TASBIH: 'noor_tasbih_v1',
 };
 
 export const DEFAULT_SETTINGS: NoorAppSettings = {
@@ -155,6 +165,12 @@ export const noorStorage = {
   loadMissions: (): MissionsState => {
     const initial = createInitialMissionsState();
     const raw = readJson<Partial<MissionsState>>(KEYS.MISSIONS, {});
+    const unlockedTasbih = Array.isArray(raw.unlockedTasbihSkinIds)
+      ? Array.from(new Set([DEFAULT_TASBIH_SKIN_ID, ...raw.unlockedTasbihSkinIds]))
+      : [DEFAULT_TASBIH_SKIN_ID];
+    const unlockedPages = Array.isArray(raw.unlockedPageSkinIds)
+      ? Array.from(new Set([DEFAULT_PAGE_SKIN_ID, ...raw.unlockedPageSkinIds]))
+      : [DEFAULT_PAGE_SKIN_ID];
     const merged: MissionsState = {
       ...initial,
       ...raw,
@@ -162,6 +178,16 @@ export const noorStorage = {
       awardedMissionIdsToday: Array.isArray(raw.awardedMissionIdsToday) ? raw.awardedMissionIdsToday : [],
       pausedMissionIds: Array.isArray(raw.pausedMissionIds) ? raw.pausedMissionIds : [],
       unlockedAudioIds: Array.isArray(raw.unlockedAudioIds) ? raw.unlockedAudioIds : [],
+      unlockedTasbihSkinIds: unlockedTasbih,
+      equippedTasbihSkinId:
+        typeof raw.equippedTasbihSkinId === 'string' && unlockedTasbih.includes(raw.equippedTasbihSkinId)
+          ? raw.equippedTasbihSkinId
+          : DEFAULT_TASBIH_SKIN_ID,
+      unlockedPageSkinIds: unlockedPages,
+      equippedPageSkinId:
+        typeof raw.equippedPageSkinId === 'string' && unlockedPages.includes(raw.equippedPageSkinId)
+          ? raw.equippedPageSkinId
+          : DEFAULT_PAGE_SKIN_ID,
       completedHistory: Array.isArray(raw.completedHistory) ? raw.completedHistory : [],
       currentStreak: typeof raw.currentStreak === 'number' ? raw.currentStreak : 1,
       bestStreak: typeof raw.bestStreak === 'number' ? raw.bestStreak : 1,
@@ -170,6 +196,21 @@ export const noorStorage = {
     return normalizeMissionsForDate(merged);
   },
   saveMissions: (state: MissionsState) => writeJson(KEYS.MISSIONS, state),
+
+  loadTasbih: (): TasbihState => {
+    const def = createInitialTasbihState();
+    const raw = readJson<Partial<TasbihState>>(KEYS.TASBIH, {});
+    return {
+      mode: raw.mode === 99 ? 99 : 33,
+      currentCount: typeof raw.currentCount === 'number' ? Math.max(0, raw.currentCount) : def.currentCount,
+      rounds33: typeof raw.rounds33 === 'number' ? Math.max(0, raw.rounds33) : def.rounds33,
+      rounds99: typeof raw.rounds99 === 'number' ? Math.max(0, raw.rounds99) : def.rounds99,
+      totalTaps: typeof raw.totalTaps === 'number' ? Math.max(0, raw.totalTaps) : def.totalTaps,
+      activePhraseId:
+        typeof raw.activePhraseId === 'string' && raw.activePhraseId ? raw.activePhraseId : def.activePhraseId,
+    };
+  },
+  saveTasbih: (state: TasbihState) => writeJson(KEYS.TASBIH, state),
 
   loadPostPrayerProgress: (): PostPrayerProgressState => {
     const todayIso = getLocalDateIso();

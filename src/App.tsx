@@ -18,12 +18,18 @@ import {
   DHIKR_NOTIFICATION_AUDIO_FILE,
   SUPPORTED_CITIES,
 } from './data/islamicContent';
+import {
+  SECRET_POINTS_AMOUNT,
+  TASBIH_PHRASES,
+  getPageCoverSkin,
+} from './data/skinsCatalog';
 import { CreatorSupportView } from './components/CreatorSupportView';
 import { DhikrView } from './components/DhikrView';
 import { DuaView } from './components/DuaView';
 import { HadithView } from './components/HadithView';
 import { HomeView } from './components/HomeView';
-import { MissionsView } from './components/MissionsView';
+import { MissionsStoreSection, MissionsView } from './components/MissionsView';
+import { PageCoverFrame } from './components/PageCoverFrame';
 import { PrayerView } from './components/PrayerView';
 import { QuranView } from './components/QuranView';
 import { SettingsView } from './components/SettingsView';
@@ -33,10 +39,16 @@ import {
   DAILY_MISSIONS,
   ENCOURAGING_MESSAGES_AR,
   advanceMissionProgress,
+  advanceTasbihTap,
   awardSunnahChallengeBonus,
+  equipPageCoverSkin,
+  equipTasbihSkin,
+  grantSecretPoints,
   normalizeMissionsForDate,
   toggleMissionPaused,
+  unlockPageCoverSkin,
   unlockStoreAudioItem,
+  unlockTasbihSkin,
 } from './utils/missions';
 import {
   calculatePrayerDay,
@@ -63,6 +75,7 @@ import {
   MissionsState,
   NoorAppSettings,
   NoorTab,
+  PageCoverSkinDefinition,
   PostPrayerDhikrItem,
   PostPrayerKey,
   PostPrayerProgressState,
@@ -73,6 +86,8 @@ import {
   QuranBookmark,
   QuranSurah,
   SunnahChallengeState,
+  TasbihSkinDefinition,
+  TasbihState,
 } from './types/noor';
 
 const BOTTOM_NAV_ITEMS: Array<{
@@ -123,11 +138,16 @@ export default function App() {
   const [missionsState, setMissionsState] = useState<MissionsState>(() =>
     noorStorage.loadMissions()
   );
+  const [tasbihState, setTasbihState] = useState<TasbihState>(() => noorStorage.loadTasbih());
   const [postPrayerProgress, setPostPrayerProgress] = useState<PostPrayerProgressState>(() =>
     noorStorage.loadPostPrayerProgress()
   );
   const [dhikrSectionMode, setDhikrSectionMode] = useState<'general' | 'post_prayer'>('general');
   const [selectedPostPrayer, setSelectedPostPrayer] = useState<PostPrayerKey>('fajr');
+  const [pendingMissionsSection, setPendingMissionsSection] = useState<{
+    section: MissionsStoreSection;
+    key: number;
+  } | null>(null);
   const [pendingSurahRequest, setPendingSurahRequest] = useState<{
     surahNumber: number;
     key: number;
@@ -526,6 +546,107 @@ export default function App() {
     });
   };
 
+  const handleUnlockTasbihSkin = (skin: TasbihSkinDefinition) => {
+    setMissionsState((prev) => {
+      const result = unlockTasbihSkin(prev, skin);
+      noorStorage.saveMissions(result.nextState);
+      showToast(result.messageAr);
+      return result.nextState;
+    });
+  };
+
+  const handleEquipTasbihSkin = (skinId: string) => {
+    setMissionsState((prev) => {
+      const next = equipTasbihSkin(prev, skinId);
+      noorStorage.saveMissions(next);
+      return next;
+    });
+    showToast('تم تفعيل شكل السبحة.');
+  };
+
+  const handleUnlockPageSkin = (skin: PageCoverSkinDefinition) => {
+    setMissionsState((prev) => {
+      const result = unlockPageCoverSkin(prev, skin);
+      noorStorage.saveMissions(result.nextState);
+      showToast(result.messageAr);
+      return result.nextState;
+    });
+  };
+
+  const handleEquipPageSkin = (skinId: string) => {
+    setMissionsState((prev) => {
+      const next = equipPageCoverSkin(prev, skinId);
+      noorStorage.saveMissions(next);
+      return next;
+    });
+    showToast('تم تفعيل غلاف الصفحات.');
+  };
+
+  const handleSecretCodeEntered = useCallback(() => {
+    setMissionsState((prev) => {
+      const next = grantSecretPoints(prev, SECRET_POINTS_AMOUNT);
+      noorStorage.saveMissions(next);
+      return next;
+    });
+    showToast('تمت إضافة ١,٠٠٠,٠٠٠ نقطة إلى رصيدك بنجاح!');
+  }, [showToast]);
+
+  const handleTasbihTap = () => {
+    let completedMode: 33 | 99 | null = null;
+    setTasbihState((prev) => {
+      const { nextState, completedRoundMode } = advanceTasbihTap(prev);
+      completedMode = completedRoundMode;
+      noorStorage.saveTasbih(nextState);
+      return nextState;
+    });
+    recordDhikrStat();
+    const activePhrase = TASBIH_PHRASES.find((p) => p.id === tasbihState.activePhraseId);
+    if (activePhrase?.linkedMissionId) {
+      advanceLinkedMission(activePhrase.linkedMissionId);
+    }
+    window.setTimeout(() => {
+      if (completedMode === 99) {
+        showToast('ما شاء الله! أتممت دورة ٩٩ تسبيحة وعاد العداد للصفر.');
+      } else if (completedMode === 33) {
+        showToast('تقبل الله ذكرك! أتممت ٣٣ تسبيحة وعاد العداد للصفر.');
+      }
+    }, 0);
+  };
+
+  const handleChangeTasbihMode = (mode: 33 | 99) => {
+    setTasbihState((prev) => {
+      const next: TasbihState = {
+        ...prev,
+        mode,
+        currentCount: prev.currentCount >= mode ? prev.currentCount % mode : prev.currentCount,
+      };
+      noorStorage.saveTasbih(next);
+      return next;
+    });
+  };
+
+  const handleChangeTasbihPhrase = (phraseId: string) => {
+    setTasbihState((prev) => {
+      const next: TasbihState = { ...prev, activePhraseId: phraseId };
+      noorStorage.saveTasbih(next);
+      return next;
+    });
+  };
+
+  const handleResetTasbih = () => {
+    setTasbihState((prev) => {
+      const next: TasbihState = { ...prev, currentCount: 0 };
+      noorStorage.saveTasbih(next);
+      return next;
+    });
+    showToast('تم تصفير عداد السبحة الحالي.');
+  };
+
+  const openStoreSection = (section: MissionsStoreSection) => {
+    setPendingMissionsSection({ section, key: Date.now() });
+    navigateTab('missions');
+  };
+
   const handleSelectCity = (city: CityOption) => {
     const nextSchedule = calculatePrayerDay(
       new Date(),
@@ -874,8 +995,13 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content Workspace */}
-      <main className="mx-auto max-w-6xl px-4 pt-5 pb-24 sm:px-6 md:pb-12">
+      {/* Main Content Workspace wrapped with active Page Cover Skin */}
+      <main className="mx-auto max-w-6xl px-3 pt-4 pb-24 sm:px-6 md:pb-12">
+        <PageCoverFrame
+          skin={getPageCoverSkin(missionsState.equippedPageSkinId)}
+          isDarkTheme={settings.isDarkTheme}
+          onOpenPageSkins={() => openStoreSection('page_skins')}
+        >
         {(!settings.hasCompletedLocationOnboarding ||
           (typeof Notification !== 'undefined' && Notification.permission === 'default')) && (
           <section className="noor-card mb-5 flex flex-wrap items-center justify-between gap-4 border-[#C9A23F]/40 p-5">
@@ -937,6 +1063,7 @@ export default function App() {
             }}
             onShare={handleShare}
             onBack={() => setShowHadith(false)}
+            onSecretCodeEntered={handleSecretCodeEntered}
           />
         ) : (
           <>
@@ -976,6 +1103,8 @@ export default function App() {
               <DhikrView
                 adhkar={adhkar}
                 settings={settings}
+                tasbih={tasbihState}
+                missionsState={missionsState}
                 dhikrSectionMode={dhikrSectionMode}
                 selectedPostPrayer={selectedPostPrayer}
                 postPrayerProgress={postPrayerProgress}
@@ -1026,7 +1155,13 @@ export default function App() {
                 onPlayAudio={(d) => handlePlayIsolatedAudio('adhkar', d.audioFileName, d.text)}
                 onShare={handleShare}
                 onUpdateReminderSettings={updateSettings}
-                onOpenMissions={() => navigateTab('missions')}
+                onOpenMissions={() => openStoreSection('missions')}
+                onTasbihTap={handleTasbihTap}
+                onChangeTasbihMode={handleChangeTasbihMode}
+                onChangeTasbihPhrase={handleChangeTasbihPhrase}
+                onResetTasbih={handleResetTasbih}
+                onEquipTasbihSkin={handleEquipTasbihSkin}
+                onOpenTasbihSkinsStore={() => openStoreSection('tasbih_skins')}
                 onTestReminder={() => {
                   if ('Notification' in window && Notification.permission === 'default') {
                     Notification.requestPermission().finally(() => triggerDhikrReminder(true));
@@ -1044,6 +1179,7 @@ export default function App() {
                 audioState={audioState}
                 sunnahWindow={sunnahWindow}
                 sunnahChallenge={sunnahChallenge}
+                requestedSection={pendingMissionsSection}
                 onAcceptSunnahChallenge={handleAcceptSunnahChallenge}
                 onToggleSunnahPrayer={handleToggleSunnahPrayer}
                 onToggleSunnahMorningEvening={handleToggleSunnahMorningEvening}
@@ -1065,6 +1201,10 @@ export default function App() {
                 }}
                 onOpenQuran={() => navigateTab('quran')}
                 onUnlockStoreItem={handleUnlockStoreItem}
+                onUnlockTasbihSkin={handleUnlockTasbihSkin}
+                onEquipTasbihSkin={handleEquipTasbihSkin}
+                onUnlockPageSkin={handleUnlockPageSkin}
+                onEquipPageSkin={handleEquipPageSkin}
                 onPlayAudio={handlePlayIsolatedAudio}
                 onStopAudio={() => isolatedAudioEngine.stop(setAudioState)}
               />
@@ -1086,6 +1226,7 @@ export default function App() {
                 }}
                 onPlayAudio={(d) => handlePlayIsolatedAudio('dua', d.audioFileName, d.title)}
                 onShare={handleShare}
+                onSecretCodeEntered={handleSecretCodeEntered}
               />
             )}
 
@@ -1095,6 +1236,7 @@ export default function App() {
                 tafsirs={tafsirs}
                 bookmarks={bookmarks}
                 settings={settings}
+                equippedPageSkinId={missionsState.equippedPageSkinId}
                 pendingSurahRequest={pendingSurahRequest}
                 onSurahOpened={handleSurahOpened}
                 onToggleBookmark={(surah, ayahNumber, ayahText) => {
@@ -1127,6 +1269,8 @@ export default function App() {
                 }
                 onShare={handleShare}
                 onUpdateSettings={updateSettings}
+                onOpenPageSkins={() => openStoreSection('page_skins')}
+                onSecretCodeEntered={handleSecretCodeEntered}
               />
             )}
 
@@ -1198,6 +1342,7 @@ export default function App() {
             )}
           </>
         )}
+        </PageCoverFrame>
       </main>
 
       {/* Redesigned Fixed Bottom Navigation Bar (equal-width, subtle top line indicator, concise Arabic labels) */}

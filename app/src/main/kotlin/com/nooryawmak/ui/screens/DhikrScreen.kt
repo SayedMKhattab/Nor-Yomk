@@ -58,6 +58,7 @@ import com.nooryawmak.data.model.AudioCategory
 import com.nooryawmak.data.seed.PostPrayerAdhkarCatalog
 import com.nooryawmak.data.seed.PostPrayerKey
 import com.nooryawmak.ui.NoorViewModel
+import com.nooryawmak.ui.components.TasbihRosaryCard
 import com.nooryawmak.ui.theme.NoorSurfaceCard
 import com.nooryawmak.ui.theme.QuranicFontFamily
 import com.nooryawmak.ui.theme.SoftGold
@@ -67,6 +68,7 @@ import kotlin.math.roundToInt
 fun DhikrScreen(
     viewModel: NoorViewModel,
     onOpenMissions: () -> Unit = {},
+    onOpenTasbihSkinsStore: () -> Unit = {},
     requestedSectionMode: String? = null,
     requestedPostPrayer: PostPrayerKey? = null,
     requestKey: Int = 0
@@ -300,6 +302,26 @@ fun DhikrScreen(
                 }
             }
         } else {
+            // Interactive Tasbih Bead Rosary (33 & 99 wrap-to-zero + skin switcher)
+            item {
+                TasbihRosaryCard(
+                    mode = missionsState.tasbihMode,
+                    currentCount = missionsState.tasbihCount,
+                    rounds33 = missionsState.tasbihRounds33,
+                    rounds99 = missionsState.tasbihRounds99,
+                    totalTaps = missionsState.tasbihTotalTaps,
+                    activePhraseId = missionsState.tasbihPhraseId,
+                    equippedSkinId = missionsState.equippedTasbihSkinId,
+                    unlockedSkinIds = missionsState.unlockedTasbihSkinIds,
+                    onTapBead = { viewModel.tapTasbih() },
+                    onChangeMode = { viewModel.setTasbihMode(it) },
+                    onChangePhrase = { viewModel.setTasbihPhrase(it) },
+                    onResetCurrent = { viewModel.resetTasbih() },
+                    onEquipSkin = { viewModel.equipTasbihSkin(it) },
+                    onOpenSkinsStore = onOpenTasbihSkinsStore
+                )
+            }
+
             // Quick Shortcut to Daily Missions & Audio Store
             item {
                 NoorSurfaceCard(

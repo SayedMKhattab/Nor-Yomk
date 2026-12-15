@@ -9,16 +9,21 @@ import {
 import { isolatedAudioEngine } from '../utils/audioManager';
 import {
   DhikrItem,
+  MissionsState,
   NoorAppSettings,
   NotificationSoundMode,
   PostPrayerDhikrItem,
   PostPrayerKey,
   PostPrayerProgressState,
+  TasbihState,
 } from '../types/noor';
+import { TasbihRosaryWidget } from './TasbihRosaryWidget';
 
 interface DhikrViewProps {
   adhkar: DhikrItem[];
   settings: NoorAppSettings;
+  tasbih: TasbihState;
+  missionsState: MissionsState;
   dhikrSectionMode: 'general' | 'post_prayer';
   selectedPostPrayer: PostPrayerKey;
   postPrayerProgress: PostPrayerProgressState;
@@ -40,6 +45,12 @@ interface DhikrViewProps {
   onUpdateReminderSettings: (patch: Partial<NoorAppSettings>) => void;
   onTestReminder: () => void;
   onOpenMissions: () => void;
+  onTasbihTap: () => void;
+  onChangeTasbihMode: (mode: 33 | 99) => void;
+  onChangeTasbihPhrase: (phraseId: string) => void;
+  onResetTasbih: () => void;
+  onEquipTasbihSkin: (skinId: string) => void;
+  onOpenTasbihSkinsStore: () => void;
 }
 
 function triggerHapticTap() {
@@ -51,6 +62,8 @@ function triggerHapticTap() {
 export const DhikrView: React.FC<DhikrViewProps> = ({
   adhkar,
   settings,
+  tasbih,
+  missionsState,
   dhikrSectionMode,
   selectedPostPrayer,
   postPrayerProgress,
@@ -69,6 +82,12 @@ export const DhikrView: React.FC<DhikrViewProps> = ({
   onUpdateReminderSettings,
   onTestReminder,
   onOpenMissions,
+  onTasbihTap,
+  onChangeTasbihMode,
+  onChangeTasbihPhrase,
+  onResetTasbih,
+  onEquipTasbihSkin,
+  onOpenTasbihSkinsStore,
 }) => {
   const [autoRepeatId, setAutoRepeatId] = useState<string | null>(null);
 
@@ -307,6 +326,19 @@ export const DhikrView: React.FC<DhikrViewProps> = ({
         </div>
       ) : (
         <>
+          <TasbihRosaryWidget
+            tasbih={tasbih}
+            settings={settings}
+            equippedSkinId={missionsState.equippedTasbihSkinId}
+            unlockedSkinIds={missionsState.unlockedTasbihSkinIds}
+            onTap={onTasbihTap}
+            onChangeMode={onChangeTasbihMode}
+            onChangePhrase={onChangeTasbihPhrase}
+            onResetCurrent={onResetTasbih}
+            onEquipSkin={onEquipTasbihSkin}
+            onOpenSkinsStore={onOpenTasbihSkinsStore}
+          />
+
           {/* Random Dhikr Reminder Engine */}
           <section className="noor-card p-6">
             <div className="flex flex-wrap items-center justify-between gap-4">

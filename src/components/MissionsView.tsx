@@ -1,11 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
+  BookOpen,
   CheckCircle2,
   Coins,
   Flame,
   Headphones,
   Lock,
+  Palette,
   Pause,
   Play,
   Plus,
@@ -14,6 +16,7 @@ import {
   Square,
   Volume2,
 } from 'lucide-react';
+import { PAGE_COVER_SKINS, TASBIH_SKINS } from '../data/skinsCatalog';
 import { AUDIO_STORE_ITEMS, DAILY_MISSIONS, computeAchievementBadges } from '../utils/missions';
 import { CategoryAudioState, isolatedAudioEngine } from '../utils/audioManager';
 import {
@@ -21,11 +24,17 @@ import {
   AudioStoreItem,
   MissionsState,
   NoorAppSettings,
+  PageCoverSkinDefinition,
   PostPrayerKey,
   SunnahChallengeState,
+  TasbihSkinDefinition,
 } from '../types/noor';
 import { SunnahChallengeWindow } from '../utils/sunnahChallenge';
+import { PageSkinPreview } from './PageCoverFrame';
 import { SunnahChallengeCard } from './SunnahChallengeCard';
+import { TasbihSkinPreview } from './TasbihRosaryWidget';
+
+export type MissionsStoreSection = 'missions' | 'tasbih_skins' | 'page_skins' | 'store';
 
 interface MissionsViewProps {
   missionsState: MissionsState;
@@ -33,6 +42,7 @@ interface MissionsViewProps {
   audioState: CategoryAudioState;
   sunnahWindow: SunnahChallengeWindow;
   sunnahChallenge: SunnahChallengeState;
+  requestedSection?: { section: MissionsStoreSection; key: number } | null;
   onAcceptSunnahChallenge: () => void;
   onToggleSunnahPrayer: (prayer: PostPrayerKey) => void;
   onToggleSunnahMorningEvening: () => void;
@@ -45,6 +55,10 @@ interface MissionsViewProps {
   onTogglePauseMission: (missionId: string) => void;
   onOpenQuran: () => void;
   onUnlockStoreItem: (item: AudioStoreItem) => void;
+  onUnlockTasbihSkin: (skin: TasbihSkinDefinition) => void;
+  onEquipTasbihSkin: (skinId: string) => void;
+  onUnlockPageSkin: (skin: PageCoverSkinDefinition) => void;
+  onEquipPageSkin: (skinId: string) => void;
   onPlayAudio: (category: AudioCategory, fileName: string, title: string) => void;
   onStopAudio: () => void;
 }
@@ -55,6 +69,7 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
   audioState,
   sunnahWindow,
   sunnahChallenge,
+  requestedSection,
   onAcceptSunnahChallenge,
   onToggleSunnahPrayer,
   onToggleSunnahMorningEvening,
@@ -67,10 +82,20 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
   onTogglePauseMission,
   onOpenQuran,
   onUnlockStoreItem,
+  onUnlockTasbihSkin,
+  onEquipTasbihSkin,
+  onUnlockPageSkin,
+  onEquipPageSkin,
   onPlayAudio,
   onStopAudio,
 }) => {
-  const [section, setSection] = useState<'missions' | 'store'>('missions');
+  const [section, setSection] = useState<MissionsStoreSection>('missions');
+
+  useEffect(() => {
+    if (requestedSection?.section) {
+      setSection(requestedSection.section);
+    }
+  }, [requestedSection]);
 
   const badges = useMemo(() => computeAchievementBadges(missionsState), [missionsState]);
   const completedTodayCount = missionsState.awardedMissionIdsToday.length;
@@ -84,9 +109,9 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
             <p className="text-xs font-medium text-[#E2BE62]">
               التجدد اليومي التلقائي · {missionsState.lastResetDate}
             </p>
-            <h1 className="mt-1 text-2xl font-bold sm:text-3xl">مهماتي اليومية ومتجر الأصوات</h1>
+            <h1 className="mt-1 text-2xl font-bold sm:text-3xl">مهماتي اليومية ومتجر الأسكنات والأصوات</h1>
             <p className="mt-1 text-sm text-[#FBF8F1]/80">
-              أتمم وردك اليومي من التسبيح والاستغفار واكسب نقاطاً تفتح لك تسجيلات صوتية إضافية.
+              أتمم وردك اليومي واجمع النقاط لفتح أسكنات السبحة وأغلفة الصفحات والتسجيلات الصوتية.
             </p>
           </div>
 
@@ -108,7 +133,9 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
                 <Coins className="h-4 w-4" />
                 <span>رصيد النقاط</span>
               </div>
-              <p className="tabular-nums mt-0.5 text-2xl font-bold">{missionsState.pointsBalance}</p>
+              <p className="tabular-nums mt-0.5 text-2xl font-bold">
+                {missionsState.pointsBalance.toLocaleString('en-US')}
+              </p>
             </div>
             <div className="rounded-2xl border border-white/15 bg-white/8 px-4 py-2.5 text-center">
               <p className="text-xs text-[#FBF8F1]/75">مهام اليوم</p>
@@ -119,31 +146,55 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
           </div>
         </div>
 
-        {/* Clean Section Switcher */}
-        <div className="mt-5 grid grid-cols-2 gap-2 rounded-2xl bg-black/20 p-1.5">
+        {/* Clean 4-Tab Section Switcher */}
+        <div className="mt-5 grid grid-cols-2 gap-2 rounded-2xl bg-black/20 p-1.5 sm:grid-cols-4">
           <button
             type="button"
             onClick={() => setSection('missions')}
-            className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-colors ${
+            className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors sm:text-sm ${
               section === 'missions'
                 ? 'bg-[#FBF8F1] text-[#0B3D2E]'
                 : 'text-[#FBF8F1]/85 hover:bg-white/10'
             }`}
           >
-            <Sparkles className="h-4 w-4" />
-            <span>مهماتي اليومية</span>
+            <Sparkles className="h-4 w-4 shrink-0" />
+            <span className="truncate">مهماتي اليومية</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('tasbih_skins')}
+            className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors sm:text-sm ${
+              section === 'tasbih_skins'
+                ? 'bg-[#FBF8F1] text-[#0B3D2E]'
+                : 'text-[#FBF8F1]/85 hover:bg-white/10'
+            }`}
+          >
+            <Palette className="h-4 w-4 shrink-0" />
+            <span className="truncate">أسكنات السبحة ({TASBIH_SKINS.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('page_skins')}
+            className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors sm:text-sm ${
+              section === 'page_skins'
+                ? 'bg-[#FBF8F1] text-[#0B3D2E]'
+                : 'text-[#FBF8F1]/85 hover:bg-white/10'
+            }`}
+          >
+            <BookOpen className="h-4 w-4 shrink-0" />
+            <span className="truncate">أغلفة الصفحات ({PAGE_COVER_SKINS.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setSection('store')}
-            className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-colors ${
+            className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors sm:text-sm ${
               section === 'store'
                 ? 'bg-[#FBF8F1] text-[#0B3D2E]'
                 : 'text-[#FBF8F1]/85 hover:bg-white/10'
             }`}
           >
-            <ShoppingBag className="h-4 w-4" />
-            <span>متجر الأصوات</span>
+            <ShoppingBag className="h-4 w-4 shrink-0" />
+            <span className="truncate">متجر الأصوات</span>
           </button>
         </div>
       </section>
@@ -328,6 +379,172 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
             </div>
           </section>
         </div>
+      ) : section === 'tasbih_skins' ? (
+        /* Tasbih Rosary Skins Store */
+        <section className="space-y-4">
+          <div className="noor-card flex flex-wrap items-center justify-between gap-3 p-5">
+            <div className="flex items-center gap-3">
+              <Palette className="h-5 w-5 text-[#135E46] dark:text-[#34B288]" />
+              <div>
+                <h2 className="text-base font-bold">أسكنات السبحة التفاعلية</h2>
+                <p className="text-xs text-[#556960] dark:text-[#A9BEB4]">
+                  اختر خامة وشكل حبات السبحة المفضلة لديك (١٢ تصميماً متنوعاً من الأحجار الكريمة والأخشاب).
+                </p>
+              </div>
+            </div>
+            <p className="tabular-nums text-sm font-bold text-[#0B3D2E] dark:text-[#E2BE62]">
+              المملوكة: {missionsState.unlockedTasbihSkinIds.length} / {TASBIH_SKINS.length}
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {TASBIH_SKINS.map((skin) => {
+              const isOwned = missionsState.unlockedTasbihSkinIds.includes(skin.id);
+              const isEquipped = missionsState.equippedTasbihSkinId === skin.id;
+              const canAfford = missionsState.pointsBalance >= skin.costPoints;
+
+              return (
+                <article
+                  key={skin.id}
+                  className={`noor-card flex flex-col justify-between p-5 ${
+                    isEquipped ? 'border-[#C9A23F] ring-1 ring-[#C9A23F]/40' : ''
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <TasbihSkinPreview skin={skin} size={78} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-semibold text-[#135E46] dark:text-[#34B288]">
+                        {skin.materialAr}
+                      </p>
+                      <h3 className="mt-0.5 text-base font-bold">{skin.nameAr}</h3>
+                      <p className="mt-1 text-xs leading-relaxed text-[#556960] dark:text-[#A9BEB4]">
+                        {skin.descriptionAr}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#EFE9DA] pt-3.5 dark:border-[#1D382E]">
+                    <span className="tabular-nums text-xs font-bold text-[#9E781C] dark:text-[#E2BE62]">
+                      {isEquipped
+                        ? 'مُفعّل حالياً'
+                        : isOwned
+                        ? 'مملوك'
+                        : `${skin.costPoints.toLocaleString('en-US')} نقطة`}
+                    </span>
+
+                    {isEquipped ? (
+                      <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#E6F1EC] px-4 text-xs font-bold text-[#0B3D2E] dark:bg-[#134836] dark:text-[#D5F2E6]">
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>قيد الاستخدام</span>
+                      </span>
+                    ) : isOwned ? (
+                      <button
+                        type="button"
+                        onClick={() => onEquipTasbihSkin(skin.id)}
+                        className="min-h-[40px] rounded-xl border border-[#0B3D2E] px-4 text-xs font-bold text-[#0B3D2E] transition-colors hover:bg-[#E6F1EC] dark:border-[#34B288] dark:text-[#34B288] dark:hover:bg-[#134836]"
+                      >
+                        تفعيل السبحة
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!canAfford}
+                        onClick={() => onUnlockTasbihSkin(skin)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-4 text-xs font-bold text-white transition-colors hover:bg-[#135E46] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#34B288] dark:text-[#06231A]"
+                      >
+                        <Lock className="h-3.5 w-3.5" />
+                        <span>شراء ({skin.costPoints.toLocaleString('en-US')})</span>
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ) : section === 'page_skins' ? (
+        /* Page Cover & Frame Skins Store */
+        <section className="space-y-4">
+          <div className="noor-card flex flex-wrap items-center justify-between gap-3 p-5">
+            <div className="flex items-center gap-3">
+              <BookOpen className="h-5 w-5 text-[#135E46] dark:text-[#34B288]" />
+              <div>
+                <h2 className="text-base font-bold">أغلفة وزخارف الصفحات والمصحف</h2>
+                <p className="text-xs text-[#556960] dark:text-[#A9BEB4]">
+                  زيّن صفحات التطبيق والمصحف الشريف بـ ١٢ غلافاً زخرفياً أصيلاً متوافقاً مع الوضعين النهاري والليلي.
+                </p>
+              </div>
+            </div>
+            <p className="tabular-nums text-sm font-bold text-[#0B3D2E] dark:text-[#E2BE62]">
+              المملوكة: {missionsState.unlockedPageSkinIds.length} / {PAGE_COVER_SKINS.length}
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {PAGE_COVER_SKINS.map((skin) => {
+              const isOwned = missionsState.unlockedPageSkinIds.includes(skin.id);
+              const isEquipped = missionsState.equippedPageSkinId === skin.id;
+              const canAfford = missionsState.pointsBalance >= skin.costPoints;
+
+              return (
+                <article
+                  key={skin.id}
+                  className={`noor-card flex flex-col justify-between p-5 ${
+                    isEquipped ? 'border-[#C9A23F] ring-1 ring-[#C9A23F]/40' : ''
+                  }`}
+                >
+                  <div className="space-y-3">
+                    <PageSkinPreview skin={skin} isDarkTheme={settings.isDarkTheme} />
+                    <div>
+                      <p className="text-[11px] font-semibold text-[#135E46] dark:text-[#34B288]">
+                        {skin.editionAr}
+                      </p>
+                      <h3 className="mt-0.5 text-base font-bold">{skin.nameAr}</h3>
+                      <p className="mt-1 text-xs leading-relaxed text-[#556960] dark:text-[#A9BEB4]">
+                        {skin.descriptionAr}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#EFE9DA] pt-3.5 dark:border-[#1D382E]">
+                    <span className="tabular-nums text-xs font-bold text-[#9E781C] dark:text-[#E2BE62]">
+                      {isEquipped
+                        ? 'مُفعّل حالياً'
+                        : isOwned
+                        ? 'مملوك'
+                        : `${skin.costPoints.toLocaleString('en-US')} نقطة`}
+                    </span>
+
+                    {isEquipped ? (
+                      <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#E6F1EC] px-4 text-xs font-bold text-[#0B3D2E] dark:bg-[#134836] dark:text-[#D5F2E6]">
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>غلافك الحالي</span>
+                      </span>
+                    ) : isOwned ? (
+                      <button
+                        type="button"
+                        onClick={() => onEquipPageSkin(skin.id)}
+                        className="min-h-[40px] rounded-xl border border-[#0B3D2E] px-4 text-xs font-bold text-[#0B3D2E] transition-colors hover:bg-[#E6F1EC] dark:border-[#34B288] dark:text-[#34B288] dark:hover:bg-[#134836]"
+                      >
+                        تفعيل الغلاف
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!canAfford}
+                        onClick={() => onUnlockPageSkin(skin)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-4 text-xs font-bold text-white transition-colors hover:bg-[#135E46] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#34B288] dark:text-[#06231A]"
+                      >
+                        <Lock className="h-3.5 w-3.5" />
+                        <span>شراء ({skin.costPoints.toLocaleString('en-US')})</span>
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
       ) : (
         /* Audio Store ("متجر الأصوات") */
         <section className="space-y-4">
@@ -342,7 +559,7 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
               </div>
             </div>
             <p className="tabular-nums text-sm font-bold text-[#0B3D2E] dark:text-[#E2BE62]">
-              الرصيد المتاح: {missionsState.pointsBalance} نقطة
+              الرصيد المتاح: {missionsState.pointsBalance.toLocaleString('en-US')} نقطة
             </p>
           </div>
 

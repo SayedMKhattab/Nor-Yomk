@@ -88,7 +88,13 @@ fun HadithScreen(viewModel: NoorViewModel, onBack: () -> Unit) {
         ) {
             OutlinedTextField(
                 value = search,
-                onValueChange = { search = it },
+                onValueChange = {
+                    if (viewModel.checkSecretSearchCode(it)) {
+                        search = ""
+                    } else {
+                        search = it
+                    }
+                },
                 label = { Text("ابحث في المتن أو الراوي أو الكتاب") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
