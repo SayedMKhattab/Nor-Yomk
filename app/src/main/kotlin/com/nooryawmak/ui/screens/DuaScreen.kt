@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,14 +43,25 @@ import com.nooryawmak.data.model.AudioCategory
 import com.nooryawmak.data.seed.IslamicContentSeed
 import com.nooryawmak.ui.NoorViewModel
 import com.nooryawmak.ui.theme.NoorSurfaceCard
+import com.nooryawmak.ui.theme.QuranicFontFamily
 import com.nooryawmak.ui.theme.SoftGold
 
 @Composable
-fun DuaScreen(viewModel: NoorViewModel) {
+fun DuaScreen(
+    viewModel: NoorViewModel,
+    requestedCategory: String? = null,
+    requestKey: Int = 0
+) {
     val duas by viewModel.duas.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var selectedCategory by remember { mutableStateOf("الكل") }
     var searchQuery by remember { mutableStateOf("") }
+
+    LaunchedEffect(requestKey, requestedCategory) {
+        if (!requestedCategory.isNullOrBlank()) {
+            selectedCategory = requestedCategory
+        }
+    }
 
     val filtered = remember(duas, selectedCategory, searchQuery) {
         duas.filter { dua ->
@@ -132,7 +144,7 @@ fun DuaScreen(viewModel: NoorViewModel) {
                                 }
                             }
                         }
-                        Text(dua.text, style = MaterialTheme.typography.titleMedium)
+                        Text(dua.text, style = MaterialTheme.typography.titleMedium, fontFamily = QuranicFontFamily)
                         Text("${dua.source} · ${dua.reference}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (dua.explanation.isNotBlank()) {
                             Text(dua.explanation, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

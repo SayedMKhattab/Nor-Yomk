@@ -33,6 +33,7 @@ import {
   DAILY_MISSIONS,
   ENCOURAGING_MESSAGES_AR,
   advanceMissionProgress,
+  awardSunnahChallengeBonus,
   normalizeMissionsForDate,
   toggleMissionPaused,
   unlockStoreAudioItem,
@@ -44,7 +45,13 @@ import {
   isDhikrPausedAtEpoch,
   validateQiyamTime,
 } from './utils/prayerTimes';
+import {
+  SUNNAH_CHALLENGE_REWARD_POINTS,
+  evaluateSunnahChallengeWindow,
+  isSunnahChallengeCompleted,
+} from './utils/sunnahChallenge';
 import { DEFAULT_SETTINGS, noorStorage } from './utils/storage';
+import { postPrayerProgressKey } from './data/postPrayerAdhkar';
 import {
   AudioCategory,
   AudioStoreItem,
@@ -56,12 +63,16 @@ import {
   MissionsState,
   NoorAppSettings,
   NoorTab,
+  PostPrayerDhikrItem,
+  PostPrayerKey,
+  PostPrayerProgressState,
   PrayerDaySchedule,
   PrayerId,
   PrayerNotificationMode,
   PrayerSetting,
   QuranBookmark,
   QuranSurah,
+  SunnahChallengeState,
 } from './types/noor';
 
 const BOTTOM_NAV_ITEMS: Array<{
@@ -112,6 +123,19 @@ export default function App() {
   const [missionsState, setMissionsState] = useState<MissionsState>(() =>
     noorStorage.loadMissions()
   );
+  const [postPrayerProgress, setPostPrayerProgress] = useState<PostPrayerProgressState>(() =>
+    noorStorage.loadPostPrayerProgress()
+  );
+  const [dhikrSectionMode, setDhikrSectionMode] = useState<'general' | 'post_prayer'>('general');
+  const [selectedPostPrayer, setSelectedPostPrayer] = useState<PostPrayerKey>('fajr');
+  const [pendingSurahRequest, setPendingSurahRequest] = useState<{
+    surahNumber: number;
+    key: number;
+  } | null>(null);
+  const [pendingDuaCategory, setPendingDuaCategory] = useState<{
+    category: string;
+    key: number;
+  } | null>(null);
 
   const [surahs, setSurahs] = useState<QuranSurah[]>([]);
   const [hadiths, setHadiths] = useState<HadithItem[]>([]);
@@ -132,15 +156,25 @@ export default function App() {
     else root.classList.remove('dark');
   }, [settings.isDarkTheme]);
 
-  // Automatic local-day midnight reset check for daily missions
+  const [challengeClock, setChallengeClock] = useState(() => new Date());
+
+  // Automatic local-day midnight reset check & minute clock for Sunnah fasting window
   useEffect(() => {
     const checkDayRollover = () => {
-      const todayIso = getLocalDateIso();
+      const now = new Date();
+      setChallengeClock(now);
+      const todayIso = getLocalDateIso(now);
       setMissionsState((prev) => {
         if (prev.lastResetDate === todayIso) return prev;
         const normalized = normalizeMissionsForDate(prev, todayIso);
         noorStorage.saveMissions(normalized);
         return normalized;
+      });
+      setPostPrayerProgress((prev) => {
+        if (prev.dateIso === todayIso) return prev;
+        const fresh: PostPrayerProgressState = { dateIso: todayIso, countsByPrayerAndId: {} };
+        noorStorage.savePostPrayerProgress(fresh);
+        return fresh;
       });
     };
     const timer = window.setInterval(checkDayRollover, 60_000);
@@ -246,6 +280,23 @@ export default function App() {
       settings.cityName,
     ]
   );
+
+  const sunnahWindow = useMemo(
+    () => evaluateSunnahChallengeWindow(challengeClock, todaySchedule, resolveScheduleForDate),
+    [challengeClock, todaySchedule, resolveScheduleForDate]
+  );
+
+  const [sunnahChallenge, setSunnahChallenge] = useState<SunnahChallengeState>(() =>
+    noorStorage.loadSunnahChallenge(sunnahWindow.targetDateIso)
+  );
+
+  useEffect(() => {
+    setSunnahChallenge((prev) =>
+      prev.targetDateIso === sunnahWindow.targetDateIso
+        ? prev
+        : noorStorage.loadSunnahChallenge(sunnahWindow.targetDateIso)
+    );
+  }, [sunnahWindow.targetDateIso]);
 
   // Foreground browser Dhikr & Random Dua Reminder Engine (supports 1..60 min intervals)
   const triggerDhikrReminder = useCallback(
@@ -549,6 +600,129 @@ export default function App() {
     setActiveTab(tab);
   };
 
+  const handleOpenPostPrayer = (prayer: PostPrayerKey) => {
+    setSelectedPostPrayer(prayer);
+    setDhikrSectionMode('post_prayer');
+    navigateTab('adhkar');
+  };
+
+  const handleOpenSurahFromShortcut = (surahNumber: number) => {
+    setPendingSurahRequest({ surahNumber, key: Date.now() });
+    navigateTab('quran');
+  };
+
+  const handleSurahOpened = useCallback(
+    (surahNumber: number, ayahNumber: number) => {
+      updateSettings({ lastReadSurah: surahNumber, lastReadAyah: ayahNumber });
+      if (!missionsState.awardedMissionIdsToday.includes('mission_quran_daily')) {
+        advanceLinkedMission('mission_quran_daily');
+      }
+    },
+    [updateSettings, missionsState.awardedMissionIdsToday, advanceLinkedMission]
+  );
+
+  const handleIncrementPostPrayer = (
+    prayer: PostPrayerKey,
+    item: PostPrayerDhikrItem & { resolvedTarget: number }
+  ) => {
+    const todayIso = getLocalDateIso();
+    const key = postPrayerProgressKey(prayer, item.id);
+    setPostPrayerProgress((prev) => {
+      const base = prev.dateIso === todayIso ? prev.countsByPrayerAndId : {};
+      const curr = base[key] ?? 0;
+      if (curr >= item.resolvedTarget) return prev;
+      const next: PostPrayerProgressState = {
+        dateIso: todayIso,
+        countsByPrayerAndId: {
+          ...base,
+          [key]: curr + 1,
+        },
+      };
+      noorStorage.savePostPrayerProgress(next);
+      return next;
+    });
+    recordDhikrStat();
+  };
+
+  const handleResetPostPrayer = (prayer: PostPrayerKey) => {
+    const todayIso = getLocalDateIso();
+    setPostPrayerProgress((prev) => {
+      const base = prev.dateIso === todayIso ? prev.countsByPrayerAndId : {};
+      const prefix = `${prayer}:`;
+      const filtered = Object.fromEntries(
+        Object.entries(base).filter(([k]) => !k.startsWith(prefix))
+      );
+      const next: PostPrayerProgressState = { dateIso: todayIso, countsByPrayerAndId: filtered };
+      noorStorage.savePostPrayerProgress(next);
+      return next;
+    });
+    showToast('تم تصفير أذكار هذه الصلاة.');
+  };
+
+  const updateSunnahChallenge = useCallback(
+    (updater: (curr: SunnahChallengeState) => SunnahChallengeState) => {
+      setSunnahChallenge((prev) => {
+        const base =
+          prev.targetDateIso === sunnahWindow.targetDateIso
+            ? prev
+            : noorStorage.loadSunnahChallenge(sunnahWindow.targetDateIso);
+        let next = updater(base);
+        if (isSunnahChallengeCompleted(next) && !next.rewardAwarded) {
+          next = { ...next, rewardAwarded: true };
+          setMissionsState((mPrev) => {
+            const mNext = awardSunnahChallengeBonus(
+              mPrev,
+              sunnahWindow.targetDayNameAr,
+              sunnahWindow.targetDateIso,
+              SUNNAH_CHALLENGE_REWARD_POINTS
+            );
+            noorStorage.saveMissions(mNext);
+            return mNext;
+          });
+          showToast(
+            `ما شاء الله يا بطل! أتممت تحدي ${sunnahWindow.targetDayNameAr} كاملاً وحصلت على +${SUNNAH_CHALLENGE_REWARD_POINTS} نقطة!`
+          );
+        }
+        noorStorage.saveSunnahChallenge(next);
+        return next;
+      });
+    },
+    [sunnahWindow.targetDateIso, sunnahWindow.targetDayNameAr, showToast]
+  );
+
+  const handleAcceptSunnahChallenge = () => {
+    updateSunnahChallenge((curr) => ({ ...curr, accepted: true }));
+    showToast(`بارك الله في همتك يا بطل! أعانك الله على صيام ${sunnahWindow.targetDayNameAr}.`);
+  };
+
+  const handleToggleSunnahPrayer = (prayer: PostPrayerKey) => {
+    updateSunnahChallenge((curr) => ({
+      ...curr,
+      prayersDone: { ...curr.prayersDone, [prayer]: !curr.prayersDone[prayer] },
+    }));
+  };
+
+  const handleToggleSunnahMorningEvening = () => {
+    updateSunnahChallenge((curr) => ({
+      ...curr,
+      morningEveningAdhkarDone: !curr.morningEveningAdhkarDone,
+    }));
+  };
+
+  const handleToggleSunnahPostPrayer = () => {
+    updateSunnahChallenge((curr) => ({
+      ...curr,
+      postPrayerAdhkarDone: !curr.postPrayerAdhkarDone,
+    }));
+  };
+
+  const handleToggleSunnahFasting = () => {
+    updateSunnahChallenge((curr) => ({
+      ...curr,
+      fastingDone: !curr.fastingDone,
+    }));
+  };
+
   return (
     <div
       dir="rtl"
@@ -726,10 +900,23 @@ export default function App() {
                 hadiths={hadiths}
                 missionsState={missionsState}
                 audioState={audioState}
+                sunnahWindow={sunnahWindow}
+                sunnahChallenge={sunnahChallenge}
+                onAcceptSunnahChallenge={handleAcceptSunnahChallenge}
+                onToggleSunnahPrayer={handleToggleSunnahPrayer}
+                onToggleSunnahMorningEvening={handleToggleSunnahMorningEvening}
+                onToggleSunnahPostPrayer={handleToggleSunnahPostPrayer}
+                onToggleSunnahFasting={handleToggleSunnahFasting}
                 onStopAudio={() => isolatedAudioEngine.stop(setAudioState)}
                 onPlayDhikrAudio={(d) => handlePlayIsolatedAudio('adhkar', d.audioFileName, d.text)}
                 onPlayDuaAudio={(d) => handlePlayIsolatedAudio('dua', d.audioFileName, d.title)}
                 onNavigate={navigateTab}
+                onOpenPostPrayer={handleOpenPostPrayer}
+                onOpenSurah={handleOpenSurahFromShortcut}
+                onOpenMorningEveningAdhkar={() => {
+                  setPendingDuaCategory({ category: 'أذكار الصباح والمساء', key: Date.now() });
+                  navigateTab('dua');
+                }}
                 onOpenHadith={() => setShowHadith(true)}
                 onOpenCreatorSupport={() => setShowCreatorSupport(true)}
               />
@@ -739,6 +926,16 @@ export default function App() {
               <DhikrView
                 adhkar={adhkar}
                 settings={settings}
+                dhikrSectionMode={dhikrSectionMode}
+                selectedPostPrayer={selectedPostPrayer}
+                postPrayerProgress={postPrayerProgress}
+                onChangeSectionMode={setDhikrSectionMode}
+                onSelectPostPrayer={setSelectedPostPrayer}
+                onIncrementPostPrayer={handleIncrementPostPrayer}
+                onResetPostPrayer={handleResetPostPrayer}
+                onPlayPostPrayerAudio={(fileName, title) =>
+                  handlePlayIsolatedAudio('adhkar', fileName, title)
+                }
                 onIncrement={handleIncrementDhikr}
                 onReset={(id) => {
                   setAdhkar((prev) => {
@@ -795,6 +992,18 @@ export default function App() {
                 missionsState={missionsState}
                 settings={settings}
                 audioState={audioState}
+                sunnahWindow={sunnahWindow}
+                sunnahChallenge={sunnahChallenge}
+                onAcceptSunnahChallenge={handleAcceptSunnahChallenge}
+                onToggleSunnahPrayer={handleToggleSunnahPrayer}
+                onToggleSunnahMorningEvening={handleToggleSunnahMorningEvening}
+                onToggleSunnahPostPrayer={handleToggleSunnahPostPrayer}
+                onToggleSunnahFasting={handleToggleSunnahFasting}
+                onOpenMorningEveningAdhkar={() => {
+                  setPendingDuaCategory({ category: 'أذكار الصباح والمساء', key: Date.now() });
+                  navigateTab('dua');
+                }}
+                onOpenPostPrayerAdhkar={handleOpenPostPrayer}
                 onIncrementMission={handleIncrementMission}
                 onCompleteQuranMission={() => advanceLinkedMission('mission_quran_daily')}
                 onTogglePauseMission={(missionId) => {
@@ -815,6 +1024,7 @@ export default function App() {
               <DuaView
                 duas={duas}
                 settings={settings}
+                pendingCategory={pendingDuaCategory}
                 onToggleFavorite={(id) => {
                   setDuas((prev) => {
                     const next = prev.map((d) =>
@@ -834,6 +1044,8 @@ export default function App() {
                 surahs={surahs}
                 bookmarks={bookmarks}
                 settings={settings}
+                pendingSurahRequest={pendingSurahRequest}
+                onSurahOpened={handleSurahOpened}
                 onToggleBookmark={(surah, ayahNumber, ayahText) => {
                   const id = `${surah.number}:${ayahNumber}`;
                   setBookmarks((prev) => {
@@ -895,6 +1107,7 @@ export default function App() {
                   handlePlayIsolatedAudio('adhan', p.audioFileName, `أذان ${p.arabicName}`)
                 }
                 onStopAudio={() => isolatedAudioEngine.stop(setAudioState)}
+                onOpenPostPrayerAdhkar={handleOpenPostPrayer}
               />
             )}
 
@@ -919,6 +1132,7 @@ export default function App() {
                   setHadithFavs([]);
                   setStats([]);
                   setMissionsState(noorStorage.loadMissions());
+                  setPostPrayerProgress(noorStorage.loadPostPrayerProgress());
                   showToast('تمت استعادة الإعدادات الافتراضية.');
                 }}
                 onOpenHadith={() => {

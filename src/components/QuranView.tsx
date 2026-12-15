@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowRight, Bookmark, Play, Search, Share2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Bookmark, BookOpen, Play, Search, Share2 } from 'lucide-react';
 import { QURAN_DISCOVERY_TOPICS } from '../data/islamicContent';
 import { isolatedAudioEngine } from '../utils/audioManager';
 import { NoorAppSettings, QuranBookmark, QuranSurah } from '../types/noor';
@@ -8,6 +8,8 @@ interface QuranViewProps {
   surahs: QuranSurah[];
   bookmarks: QuranBookmark[];
   settings: NoorAppSettings;
+  pendingSurahRequest?: { surahNumber: number; key: number } | null;
+  onSurahOpened: (surahNumber: number, ayahNumber: number) => void;
   onToggleBookmark: (surah: QuranSurah, ayahNumber: number, ayahText: string) => void;
   onPlaySurahAudio: (surah: QuranSurah) => void;
   onShare: (text: string) => void;
@@ -25,6 +27,8 @@ export const QuranView: React.FC<QuranViewProps> = ({
   surahs,
   bookmarks,
   settings,
+  pendingSurahRequest,
+  onSurahOpened,
   onToggleBookmark,
   onPlaySurahAudio,
   onShare,
@@ -35,9 +39,28 @@ export const QuranView: React.FC<QuranViewProps> = ({
   const [query, setQuery] = useState('');
   const [mushafSepia, setMushafSepia] = useState(false);
 
+  const openSurah = useCallback(
+    (surahNumber: number, ayahNumber: number = 1) => {
+      setActiveSurahNumber(surahNumber);
+      onSurahOpened(surahNumber, ayahNumber);
+    },
+    [onSurahOpened]
+  );
+
+  useEffect(() => {
+    if (pendingSurahRequest && pendingSurahRequest.surahNumber > 0) {
+      openSurah(pendingSurahRequest.surahNumber, 1);
+    }
+  }, [pendingSurahRequest, openSurah]);
+
   const activeSurah = useMemo(
     () => surahs.find((s) => s.number === activeSurahNumber) ?? null,
     [surahs, activeSurahNumber]
+  );
+
+  const lastReadSurahObj = useMemo(
+    () => surahs.find((s) => s.number === (settings.lastReadSurah || 1)) ?? surahs[0] ?? null,
+    [surahs, settings.lastReadSurah]
   );
 
   const normalizedQuery = stripTashkeel(query.trim());
@@ -146,7 +169,10 @@ export const QuranView: React.FC<QuranViewProps> = ({
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => onToggleBookmark(activeSurah, ayah.n, ayah.t)}
+                        onClick={() => {
+                          onToggleBookmark(activeSurah, ayah.n, ayah.t);
+                          onSurahOpened(activeSurah.number, ayah.n);
+                        }}
                         aria-label="حفظ علامة مرجعية"
                         className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10"
                       >
@@ -199,6 +225,32 @@ export const QuranView: React.FC<QuranViewProps> = ({
           <span>تفعيل إشعار الآية اليومية</span>
         </label>
       </header>
+
+      {/* Continue Reading Banner */}
+      {lastReadSurahObj && (
+        <button
+          type="button"
+          onClick={() => openSurah(lastReadSurahObj.number, settings.lastReadAyah || 1)}
+          className="noor-card flex w-full items-center justify-between gap-4 border-[#C9A23F]/45 p-4 text-right transition-colors hover:border-[#0B3D2E] dark:hover:border-[#34B288]"
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0B3D2E] text-[#E2BE62] dark:bg-[#34B288] dark:text-[#06231A]">
+              <BookOpen className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[#135E46] dark:text-[#34B288]">
+                تابع القراءة من آخر موضع
+              </p>
+              <p className="font-quran text-lg font-bold">
+                {lastReadSurahObj.name} · الآية {settings.lastReadAyah || 1}
+              </p>
+            </div>
+          </div>
+          <span className="rounded-xl bg-[#F3EDE0] px-3 py-1.5 text-xs font-semibold text-[#0B3D2E] dark:bg-[#19332A] dark:text-[#E2BE62]">
+            متابعة
+          </span>
+        </button>
+      )}
 
       <div className="relative">
         <Search className="pointer-events-none absolute right-3.5 top-3.5 h-5 w-5 text-[#556960]" />
@@ -262,7 +314,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
               <button
                 key={b.id}
                 type="button"
-                onClick={() => setActiveSurahNumber(b.surahNumber)}
+                onClick={() => openSurah(b.surahNumber, b.ayahNumber)}
                 className="w-full rounded-2xl border border-[#E2DAC7] bg-white p-5 text-right transition-colors hover:border-[#0B3D2E] dark:border-[#234136] dark:bg-[#10231C]"
               >
                 <p className="text-xs font-medium text-[#135E46] dark:text-[#34B288]">
@@ -283,7 +335,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
               <button
                 key={`${sNum}:${aNum}`}
                 type="button"
-                onClick={() => setActiveSurahNumber(surah.number)}
+                onClick={() => openSurah(surah.number, ayah.n)}
                 className="w-full rounded-2xl border border-[#E2DAC7] bg-white p-5 text-right transition-colors hover:border-[#0B3D2E] dark:border-[#234136] dark:bg-[#10231C]"
               >
                 <p className="text-xs font-medium text-[#135E46] dark:text-[#34B288]">
@@ -311,7 +363,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
                   <button
                     key={`${m.surah.number}:${m.n}`}
                     type="button"
-                    onClick={() => setActiveSurahNumber(m.surah.number)}
+                    onClick={() => openSurah(m.surah.number, m.n)}
                     className="rounded-2xl border border-[#E2DAC7] bg-white p-4 text-right hover:border-[#0B3D2E] dark:border-[#234136] dark:bg-[#10231C]"
                   >
                     <p className="text-xs text-[#556960] dark:text-[#A9BEB4]">
@@ -329,7 +381,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
               <button
                 key={surah.number}
                 type="button"
-                onClick={() => setActiveSurahNumber(surah.number)}
+                onClick={() => openSurah(surah.number, 1)}
                 className="noor-card flex min-h-[64px] items-center justify-between p-4 text-right transition-colors hover:border-[#0B3D2E] dark:hover:border-[#34B288]"
               >
                 <div className="flex items-center gap-3">

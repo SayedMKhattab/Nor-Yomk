@@ -17,10 +17,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +31,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,17 +49,36 @@ import com.nooryawmak.data.model.QuranSurahDto
 import com.nooryawmak.data.seed.IslamicContentSeed
 import com.nooryawmak.ui.NoorViewModel
 import com.nooryawmak.ui.theme.NoorSurfaceCard
+import com.nooryawmak.ui.theme.QuranicFontFamily
 import com.nooryawmak.ui.theme.SoftGold
 
 @Composable
-fun QuranScreen(viewModel: NoorViewModel) {
+fun QuranScreen(
+    viewModel: NoorViewModel,
+    requestedSurahNumber: Int? = null,
+    requestKey: Int = 0
+) {
     val surahs by viewModel.surahs.collectAsStateWithLifecycle()
     val bookmarks by viewModel.quranBookmarks.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var selectedSurah by remember { mutableStateOf<QuranSurahDto?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedTopicId by remember { mutableStateOf<String?>(null) }
+
+    fun openSurah(surah: QuranSurahDto, ayahNumber: Int = 1) {
+        selectedSurah = surah
+        viewModel.updateLastReadQuran(surah.number, ayahNumber)
+    }
+
+    LaunchedEffect(requestKey, requestedSurahNumber, surahs) {
+        if (requestKey > 0 && requestedSurahNumber != null && surahs.isNotEmpty()) {
+            surahs.firstOrNull { it.number == requestedSurahNumber }?.let { surah ->
+                openSurah(surah, 1)
+            }
+        }
+    }
 
     selectedSurah?.let { surah ->
         val surahAudioFile = "surah_%03d.mp3".format(surah.number)
@@ -97,6 +119,7 @@ fun QuranScreen(viewModel: NoorViewModel) {
                 Text(
                     text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
                     style = MaterialTheme.typography.titleLarge,
+                    fontFamily = QuranicFontFamily,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth()
@@ -110,7 +133,8 @@ fun QuranScreen(viewModel: NoorViewModel) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 text = "${ayah.t} ﴿${ayah.n}﴾",
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
+                                fontFamily = QuranicFontFamily
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -119,7 +143,10 @@ fun QuranScreen(viewModel: NoorViewModel) {
                             ) {
                                 Text("الجزء ${ayah.j} · الصفحة ${ayah.p}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row {
-                                    IconButton(onClick = { viewModel.toggleQuranBookmark(surah, ayah.n, ayah.t) }) {
+                                    IconButton(onClick = {
+                                        viewModel.toggleQuranBookmark(surah, ayah.n, ayah.t)
+                                        viewModel.updateLastReadQuran(surah.number, ayah.n)
+                                    }) {
                                         Icon(
                                             if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                                             contentDescription = "علامة مرجعية",
@@ -146,6 +173,8 @@ fun QuranScreen(viewModel: NoorViewModel) {
         return
     }
 
+    val lastReadSurahObj = surahs.firstOrNull { it.number == settings.lastReadSurah }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -154,6 +183,48 @@ fun QuranScreen(viewModel: NoorViewModel) {
     ) {
         Spacer(modifier = Modifier.height(6.dp))
         Text("القرآن الكريم", style = MaterialTheme.typography.headlineMedium)
+
+        lastReadSurahObj?.let { lrSurah ->
+            NoorSurfaceCard(
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                contentPadding = 14.dp
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.MenuBook,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "تابع القراءة",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = "${lrSurah.name} · الآية ${settings.lastReadAyah}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Button(onClick = { openSurah(lrSurah, settings.lastReadAyah) }) {
+                        Text("استئناف")
+                    }
+                }
+            }
+        }
 
         OutlinedTextField(
             value = searchQuery,
@@ -188,10 +259,13 @@ fun QuranScreen(viewModel: NoorViewModel) {
                     val surah = surahs.firstOrNull { it.number == surahNum }
                     val ayah = surah?.ayahs?.firstOrNull { it.n == ayahNum }
                     if (surah != null && ayah != null) {
-                        NoorSurfaceCard(modifier = Modifier.clickable { selectedSurah = surah }, contentPadding = 14.dp) {
+                        NoorSurfaceCard(
+                            modifier = Modifier.clickable { openSurah(surah, ayah.n) },
+                            contentPadding = 14.dp
+                        ) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("${surah.name} · الآية ${ayah.n}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                Text(ayah.t, style = MaterialTheme.typography.titleMedium)
+                                Text(ayah.t, style = MaterialTheme.typography.titleMedium, fontFamily = QuranicFontFamily)
                             }
                         }
                     }
@@ -212,7 +286,7 @@ fun QuranScreen(viewModel: NoorViewModel) {
                     NoorSurfaceCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedSurah = surah },
+                            .clickable { openSurah(surah, 1) },
                         contentPadding = 14.dp
                     ) {
                         Row(

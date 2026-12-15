@@ -154,6 +154,35 @@ export interface MissionHistoryEntry {
   points: number;
 }
 
+export type PostPrayerKey = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
+
+export interface PostPrayerDhikrItem {
+  id: string;
+  titleAr: string;
+  text: string;
+  source: string;
+  targetCount: number;
+  appliesTo: PostPrayerKey[];
+  targetByPrayer?: Partial<Record<PostPrayerKey, number>>;
+  audioFileName?: string;
+  noteAr?: string;
+}
+
+export interface PostPrayerProgressState {
+  dateIso: string;
+  countsByPrayerAndId: Record<string, number>;
+}
+
+export interface SunnahChallengeState {
+  targetDateIso: string;
+  accepted: boolean;
+  prayersDone: Record<PostPrayerKey, boolean>;
+  morningEveningAdhkarDone: boolean;
+  postPrayerAdhkarDone: boolean;
+  fastingDone: boolean;
+  rewardAwarded: boolean;
+}
+
 export interface MissionsState {
   lastResetDate: string;
   progressByMissionId: Record<string, number>;
@@ -164,6 +193,10 @@ export interface MissionsState {
   totalMissionsCompleted: number;
   unlockedAudioIds: string[];
   completedHistory: MissionHistoryEntry[];
+  currentStreak: number;
+  bestStreak: number;
+  lastStreakDate: string;
+  sunnahChallengesCompleted?: number;
 }
 
 export interface AudioStoreItem {

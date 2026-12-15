@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nooryawmak.data.model.AudioCategory
+import com.nooryawmak.data.seed.PostPrayerKey
 import com.nooryawmak.ui.NoorViewModel
 import com.nooryawmak.ui.screens.CreatorSupportScreen
 import com.nooryawmak.ui.screens.DhikrScreen
@@ -127,6 +129,38 @@ private fun NoorRootContent(
     var showHadithModal by remember { mutableStateOf(false) }
     var showCreatorSupportModal by remember { mutableStateOf(initialOpenCreatorSupport) }
 
+    var requestedPostPrayer by remember { mutableStateOf<PostPrayerKey?>(null) }
+    var requestedDhikrMode by remember { mutableStateOf<String?>(null) }
+    var dhikrRequestKey by remember { mutableIntStateOf(0) }
+
+    var requestedSurah by remember { mutableStateOf<Int?>(null) }
+    var quranRequestKey by remember { mutableIntStateOf(0) }
+
+    var requestedDuaCategory by remember { mutableStateOf<String?>(null) }
+    var duaRequestKey by remember { mutableIntStateOf(0) }
+
+    fun openPostPrayer(prayer: PostPrayerKey) {
+        showMissionsModal = false
+        requestedPostPrayer = prayer
+        requestedDhikrMode = "post_prayer"
+        dhikrRequestKey += 1
+        activeTab = NoorTab.ADHKAR
+    }
+
+    fun openMorningEveningAdhkar() {
+        showMissionsModal = false
+        requestedDuaCategory = "أذكار الصباح والمساء"
+        duaRequestKey += 1
+        activeTab = NoorTab.DUA
+    }
+
+    fun openSurah(surahNumber: Int) {
+        showMissionsModal = false
+        requestedSurah = surahNumber
+        quranRequestKey += 1
+        activeTab = NoorTab.QURAN
+    }
+
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val missionsState by viewModel.missionsState.collectAsStateWithLifecycle()
     val statusMsg by viewModel.statusMessage.collectAsStateWithLifecycle()
@@ -175,6 +209,8 @@ private fun NoorRootContent(
                 showMissionsModal = false
                 activeTab = NoorTab.QURAN
             },
+            onOpenMorningEveningAdhkar = { openMorningEveningAdhkar() },
+            onOpenPostPrayerAdhkar = { prayer -> openPostPrayer(prayer) },
             onBack = { showMissionsModal = false }
         )
         return
@@ -365,15 +401,32 @@ private fun NoorRootContent(
                     onNavigateTab = { activeTab = it },
                     onOpenMissions = { showMissionsModal = true },
                     onOpenHadith = { showHadithModal = true },
-                    onOpenCreatorSupport = { showCreatorSupportModal = true }
+                    onOpenCreatorSupport = { showCreatorSupportModal = true },
+                    onOpenMorningEveningAdhkar = { openMorningEveningAdhkar() },
+                    onOpenPostPrayerAdhkar = { prayer -> openPostPrayer(prayer) },
+                    onOpenSurah = { surahNum -> openSurah(surahNum) }
                 )
                 NoorTab.ADHKAR -> DhikrScreen(
                     viewModel = viewModel,
-                    onOpenMissions = { showMissionsModal = true }
+                    onOpenMissions = { showMissionsModal = true },
+                    requestedSectionMode = requestedDhikrMode,
+                    requestedPostPrayer = requestedPostPrayer,
+                    requestKey = dhikrRequestKey
                 )
-                NoorTab.DUA -> DuaScreen(viewModel)
-                NoorTab.QURAN -> QuranScreen(viewModel)
-                NoorTab.PRAYER -> PrayerTimesScreen(viewModel)
+                NoorTab.DUA -> DuaScreen(
+                    viewModel = viewModel,
+                    requestedCategory = requestedDuaCategory,
+                    requestKey = duaRequestKey
+                )
+                NoorTab.QURAN -> QuranScreen(
+                    viewModel = viewModel,
+                    requestedSurahNumber = requestedSurah,
+                    requestKey = quranRequestKey
+                )
+                NoorTab.PRAYER -> PrayerTimesScreen(
+                    viewModel = viewModel,
+                    onOpenPostPrayerAdhkar = { prayer -> openPostPrayer(prayer) }
+                )
                 NoorTab.SETTINGS -> SettingsScreen(
                     viewModel = viewModel,
                     onOpenHadith = { showHadithModal = true },

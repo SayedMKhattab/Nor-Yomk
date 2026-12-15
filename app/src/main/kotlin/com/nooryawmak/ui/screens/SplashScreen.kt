@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,9 +19,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -44,17 +49,25 @@ import kotlinx.coroutines.delay
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
     val alpha = remember { Animatable(0f) }
+    var dismissed by remember { mutableStateOf(false) }
+
+    fun finishOnce() {
+        if (!dismissed) {
+            dismissed = true
+            onFinished()
+        }
+    }
 
     LaunchedEffect(Unit) {
-        alpha.animateTo(1f, animationSpec = tween(700))
-        // Strict 3-second startup duration, never blocked by network calls
-        delay(2300L)
-        onFinished()
+        alpha.animateTo(1f, animationSpec = tween(450))
+        delay(950L)
+        finishOnce()
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .clickable { finishOnce() }
             .background(
                 Brush.verticalGradient(
                     colors = listOf(EmeraldDeep, EmeraldMedium, Color(0xFF07281E))
@@ -121,6 +134,14 @@ fun SplashScreen(onFinished: () -> Unit) {
                     style = MaterialTheme.typography.bodyLarge,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            TextButton(onClick = { finishOnce() }) {
+                Text(
+                    text = "دخول مباشر ←",
+                    color = SoftGold,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }

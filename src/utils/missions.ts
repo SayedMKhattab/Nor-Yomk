@@ -159,20 +159,57 @@ export function createInitialMissionsState(todayIso: string = getLocalDateIso())
     totalMissionsCompleted: 0,
     unlockedAudioIds: [],
     completedHistory: [],
+    currentStreak: 1,
+    bestStreak: 1,
+    lastStreakDate: todayIso,
+    sunnahChallengesCompleted: 0,
   };
+}
+
+function addDaysIso(isoDate: string, deltaDays: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!y || !m || !d) return isoDate;
+  const dt = new Date(y, m - 1, d + deltaDays, 12, 0, 0, 0);
+  return getLocalDateIso(dt);
 }
 
 export function normalizeMissionsForDate(
   state: MissionsState,
   todayIso: string = getLocalDateIso()
 ): MissionsState {
-  if (state.lastResetDate === todayIso) return state;
+  let nextStreak = Math.max(1, state.currentStreak || 1);
+  let nextBest = Math.max(nextStreak, state.bestStreak || 1);
+  let nextLastStreakDate = state.lastStreakDate || todayIso;
+
+  if (nextLastStreakDate !== todayIso) {
+    const yesterdayIso = addDaysIso(todayIso, -1);
+    nextStreak = nextLastStreakDate === yesterdayIso ? nextStreak + 1 : 1;
+    nextBest = Math.max(nextBest, nextStreak);
+    nextLastStreakDate = todayIso;
+  }
+
+  if (state.lastResetDate === todayIso && state.lastStreakDate === todayIso) {
+    return state;
+  }
+
+  if (state.lastResetDate === todayIso) {
+    return {
+      ...state,
+      currentStreak: nextStreak,
+      bestStreak: nextBest,
+      lastStreakDate: nextLastStreakDate,
+    };
+  }
+
   return {
     ...state,
     lastResetDate: todayIso,
     progressByMissionId: {},
     awardedMissionIdsToday: [],
     pausedMissionIds: [],
+    currentStreak: nextStreak,
+    bestStreak: nextBest,
+    lastStreakDate: nextLastStreakDate,
   };
 }
 
@@ -292,6 +329,34 @@ export function unlockStoreAudioItem(
   };
 }
 
+export function awardSunnahChallengeBonus(
+  state: MissionsState,
+  targetDayNameAr: string,
+  targetDateIso: string,
+  bonusPoints: number = 50
+): MissionsState {
+  const normalized = normalizeMissionsForDate(state);
+  const historyId = `sunnah_fast_${targetDateIso}`;
+  if (normalized.completedHistory.some((h) => h.missionId === historyId)) {
+    return normalized;
+  }
+  return {
+    ...normalized,
+    pointsBalance: normalized.pointsBalance + bonusPoints,
+    totalPointsEarned: normalized.totalPointsEarned + bonusPoints,
+    sunnahChallengesCompleted: (normalized.sunnahChallengesCompleted ?? 0) + 1,
+    completedHistory: [
+      {
+        dateIso: targetDateIso,
+        missionId: historyId,
+        titleAr: `تحدي صيام ${targetDayNameAr}`,
+        points: bonusPoints,
+      },
+      ...normalized.completedHistory,
+    ].slice(0, 60),
+  };
+}
+
 export function computeAchievementBadges(state: MissionsState): AchievementBadge[] {
   return [
     {
@@ -317,6 +382,18 @@ export function computeAchievementBadges(state: MissionsState): AchievementBadge
       titleAr: 'مُقتني الأصوات',
       descriptionAr: 'فتح تسجيل صوتي من متجر الأصوات بنقاطك',
       unlocked: state.unlockedAudioIds.length >= 1,
+    },
+    {
+      id: 'badge_streak_7',
+      titleAr: 'نورٌ مستمر (٧ أيام)',
+      descriptionAr: 'المواظبة اليومية على فتح التطبيق والذكر ٧ أيام متتالية',
+      unlocked: Math.max(state.currentStreak || 1, state.bestStreak || 1) >= 7,
+    },
+    {
+      id: 'badge_sunnah_hero',
+      titleAr: 'بطل الإثنين والخميس',
+      descriptionAr: 'إتمام تحدي صيام الإثنين أو الخميس بالصلوات والأذكار',
+      unlocked: (state.sunnahChallengesCompleted ?? 0) >= 1,
     },
   ];
 }

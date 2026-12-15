@@ -17,6 +17,7 @@ import com.nooryawmak.data.local.prefs.MissionsDataStore
 import com.nooryawmak.data.local.prefs.MissionsState
 import com.nooryawmak.data.local.prefs.NoorMissionsCatalog
 import com.nooryawmak.data.local.prefs.SettingsDataStore
+import com.nooryawmak.data.local.prefs.SunnahChallengeState
 import com.nooryawmak.data.model.AudioAvailability
 import com.nooryawmak.data.model.AudioCategory
 import com.nooryawmak.data.model.CalculationMethod
@@ -28,16 +29,20 @@ import com.nooryawmak.data.model.PrayerName
 import com.nooryawmak.data.model.PrayerNotificationMode
 import com.nooryawmak.data.model.QuranSurahDto
 import com.nooryawmak.data.repository.IslamicContentRepository
+import com.nooryawmak.data.seed.PostPrayerDhikrItem
+import com.nooryawmak.data.seed.PostPrayerKey
 import com.nooryawmak.domain.audio.AudioPlaybackState
 import com.nooryawmak.domain.audio.NoorAudioEngine
 import com.nooryawmak.domain.dhikr.DhikrReminderSelector
 import com.nooryawmak.domain.location.LocationHelper
 import com.nooryawmak.domain.prayer.PrayerTimeCalculator
 import com.nooryawmak.domain.prayer.QiyamTimeValidator
+import com.nooryawmak.domain.prayer.SunnahChallengeEvaluator
 import com.nooryawmak.domain.scheduler.DhikrChannelAudit
 import com.nooryawmak.domain.scheduler.NoorSchedulers
 import com.nooryawmak.domain.scheduler.NotificationChannels
 import com.nooryawmak.domain.scheduler.dispatchDhikrNotificationWithoutOverlap
+import com.nooryawmak.widget.NoorPrayerWidgetProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -108,6 +113,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
             val snap = prefs.getSnapshot()
             _todaySchedule.value = repository.cacheMonthlyPrayerSchedule(snap)
             NoorSchedulers.rescheduleAll(appContext)
+            NoorPrayerWidgetProvider.updateAll(appContext)
         }
     }
 
@@ -174,6 +180,101 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val (_, msg) = missionsStore.unlockStoreItem(item)
             _statusMessage.value = msg
+        }
+    }
+
+    fun calculateScheduleForDate(date: LocalDate): PrayerDaySchedule {
+        val snap = settings.value
+        val method = CalculationMethod.entries.firstOrNull { it.id == snap.calculationMethodId }
+            ?: CalculationMethod.EGYPTIAN
+        return PrayerTimeCalculator.calculateDay(
+            date = date,
+            latitude = snap.latitude,
+            longitude = snap.longitude,
+            timeZoneId = snap.timeZoneId,
+            method = method,
+            cityName = snap.cityName
+        )
+    }
+
+    fun incrementPostPrayerDhikr(prayer: PostPrayerKey, item: PostPrayerDhikrItem) {
+        viewModelScope.launch {
+            missionsStore.incrementPostPrayerDhikr(prayer, item)
+            recordDailyDhikrStat(1)
+        }
+    }
+
+    fun resetPostPrayer(prayer: PostPrayerKey) {
+        viewModelScope.launch {
+            missionsStore.resetPostPrayer(prayer)
+        }
+    }
+
+    fun updateLastReadQuran(surahNumber: Int, ayahNumber: Int = 1) {
+        viewModelScope.launch {
+            prefs.update {
+                it.copy(
+                    lastReadSurah = surahNumber.coerceIn(1, 114),
+                    lastReadAyah = ayahNumber.coerceAtLeast(1)
+                )
+            }
+            missionsStore.advanceMission("mission_quran_daily", 1)
+        }
+    }
+
+    fun acceptSunnahChallenge(targetDateIso: String, targetDayNameAr: String) {
+        viewModelScope.launch {
+            missionsStore.updateSunnahChallenge(targetDateIso, targetDayNameAr) {
+                it.copy(accepted = true)
+            }
+            _statusMessage.value = "بارك الله فيك يا بطل! تم تفعيل تحدي صيام $targetDayNameAr — نسأل الله لك القبول والإعانة."
+        }
+    }
+
+    fun toggleSunnahPrayer(targetDateIso: String, targetDayNameAr: String, prayer: PostPrayerKey) {
+        viewModelScope.launch {
+            val awarded = missionsStore.updateSunnahChallenge(targetDateIso, targetDayNameAr) { state ->
+                val updatedPrayers = state.prayersDone.toMutableMap().apply {
+                    put(prayer.id, !(this[prayer.id] ?: false))
+                }
+                state.copy(accepted = true, prayersDone = updatedPrayers)
+            }
+            if (awarded) {
+                _statusMessage.value = "ما شاء الله يا بطل! أتممت تحدي $targetDayNameAr وحصلت على +${SunnahChallengeEvaluator.REWARD_POINTS} نقطة!"
+            }
+        }
+    }
+
+    fun toggleSunnahMorningEvening(targetDateIso: String, targetDayNameAr: String) {
+        viewModelScope.launch {
+            val awarded = missionsStore.updateSunnahChallenge(targetDateIso, targetDayNameAr) { state ->
+                state.copy(accepted = true, morningEveningAdhkarDone = !state.morningEveningAdhkarDone)
+            }
+            if (awarded) {
+                _statusMessage.value = "ما شاء الله يا بطل! أتممت تحدي $targetDayNameAr وحصلت على +${SunnahChallengeEvaluator.REWARD_POINTS} نقطة!"
+            }
+        }
+    }
+
+    fun toggleSunnahPostPrayer(targetDateIso: String, targetDayNameAr: String) {
+        viewModelScope.launch {
+            val awarded = missionsStore.updateSunnahChallenge(targetDateIso, targetDayNameAr) { state ->
+                state.copy(accepted = true, postPrayerAdhkarDone = !state.postPrayerAdhkarDone)
+            }
+            if (awarded) {
+                _statusMessage.value = "ما شاء الله يا بطل! أتممت تحدي $targetDayNameAr وحصلت على +${SunnahChallengeEvaluator.REWARD_POINTS} نقطة!"
+            }
+        }
+    }
+
+    fun toggleSunnahFasting(targetDateIso: String, targetDayNameAr: String) {
+        viewModelScope.launch {
+            val awarded = missionsStore.updateSunnahChallenge(targetDateIso, targetDayNameAr) { state ->
+                state.copy(accepted = true, fastingDone = !state.fastingDone)
+            }
+            if (awarded) {
+                _statusMessage.value = "ما شاء الله يا بطل! أتممت تحدي $targetDayNameAr وحصلت على +${SunnahChallengeEvaluator.REWARD_POINTS} نقطة!"
+            }
         }
     }
 
@@ -334,6 +435,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         NoorSchedulers.rescheduleAll(appContext)
+        NoorPrayerWidgetProvider.updateAll(appContext)
     }
 
     fun updateDhikrReminderSettings(

@@ -33,13 +33,17 @@ import com.nooryawmak.data.model.AudioCategory
 import com.nooryawmak.data.model.PrayerName
 import com.nooryawmak.data.model.PrayerNotificationMode
 import com.nooryawmak.data.seed.IslamicContentSeed
+import com.nooryawmak.data.seed.PostPrayerKey
 import com.nooryawmak.domain.prayer.PrayerTimeCalculator
 import com.nooryawmak.domain.prayer.QiyamTimeValidator
 import com.nooryawmak.ui.NoorViewModel
 import com.nooryawmak.ui.theme.NoorSurfaceCard
 
 @Composable
-fun PrayerTimesScreen(viewModel: NoorViewModel) {
+fun PrayerTimesScreen(
+    viewModel: NoorViewModel,
+    onOpenPostPrayerAdhkar: (PostPrayerKey) -> Unit = {}
+) {
     val schedule by viewModel.todaySchedule.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val prayerPrefs by viewModel.prayerPreferences.collectAsStateWithLifecycle()
@@ -161,6 +165,15 @@ fun PrayerTimesScreen(viewModel: NoorViewModel) {
                                         viewModel.updatePrayerPreference(prayer, option, audioFile)
                                     }
                                 )
+                            }
+                        }
+
+                        if (prayer != PrayerName.SUNRISE) {
+                            val postKey = PostPrayerKey.entries.firstOrNull { it.id == prayer.id }
+                            if (postKey != null) {
+                                OutlinedButton(onClick = { onOpenPostPrayerAdhkar(postKey) }) {
+                                    Text("أذكار بعد ${prayer.arabicName}")
+                                }
                             }
                         }
                     }

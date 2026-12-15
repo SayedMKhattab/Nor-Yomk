@@ -3,6 +3,7 @@ import {
   Award,
   CheckCircle2,
   Coins,
+  Flame,
   Headphones,
   Lock,
   Pause,
@@ -15,12 +16,30 @@ import {
 } from 'lucide-react';
 import { AUDIO_STORE_ITEMS, DAILY_MISSIONS, computeAchievementBadges } from '../utils/missions';
 import { CategoryAudioState, isolatedAudioEngine } from '../utils/audioManager';
-import { AudioCategory, AudioStoreItem, MissionsState, NoorAppSettings } from '../types/noor';
+import {
+  AudioCategory,
+  AudioStoreItem,
+  MissionsState,
+  NoorAppSettings,
+  PostPrayerKey,
+  SunnahChallengeState,
+} from '../types/noor';
+import { SunnahChallengeWindow } from '../utils/sunnahChallenge';
+import { SunnahChallengeCard } from './SunnahChallengeCard';
 
 interface MissionsViewProps {
   missionsState: MissionsState;
   settings: NoorAppSettings;
   audioState: CategoryAudioState;
+  sunnahWindow: SunnahChallengeWindow;
+  sunnahChallenge: SunnahChallengeState;
+  onAcceptSunnahChallenge: () => void;
+  onToggleSunnahPrayer: (prayer: PostPrayerKey) => void;
+  onToggleSunnahMorningEvening: () => void;
+  onToggleSunnahPostPrayer: () => void;
+  onToggleSunnahFasting: () => void;
+  onOpenMorningEveningAdhkar: () => void;
+  onOpenPostPrayerAdhkar: (prayer: PostPrayerKey) => void;
   onIncrementMission: (missionId: string) => void;
   onCompleteQuranMission: () => void;
   onTogglePauseMission: (missionId: string) => void;
@@ -34,6 +53,15 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
   missionsState,
   settings,
   audioState,
+  sunnahWindow,
+  sunnahChallenge,
+  onAcceptSunnahChallenge,
+  onToggleSunnahPrayer,
+  onToggleSunnahMorningEvening,
+  onToggleSunnahPostPrayer,
+  onToggleSunnahFasting,
+  onOpenMorningEveningAdhkar,
+  onOpenPostPrayerAdhkar,
   onIncrementMission,
   onCompleteQuranMission,
   onTogglePauseMission,
@@ -62,7 +90,19 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="rounded-2xl border border-[#C9A23F]/40 bg-white/10 px-4 py-2.5 text-center backdrop-blur-sm">
+              <div className="flex items-center justify-center gap-1.5 text-xs text-[#E2BE62]">
+                <Flame className="h-4 w-4" />
+                <span>المواظبة</span>
+              </div>
+              <p className="tabular-nums mt-0.5 text-xl font-bold">
+                {missionsState.currentStreak || 1} يوم
+              </p>
+              <p className="tabular-nums text-[10px] text-[#FBF8F1]/75">
+                الأطول: {missionsState.bestStreak || 1}
+              </p>
+            </div>
             <div className="rounded-2xl border border-[#C9A23F]/40 bg-white/10 px-4 py-2.5 text-center backdrop-blur-sm">
               <div className="flex items-center justify-center gap-1.5 text-xs text-[#E2BE62]">
                 <Coins className="h-4 w-4" />
@@ -110,6 +150,18 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
 
       {section === 'missions' ? (
         <div className="space-y-6">
+          <SunnahChallengeCard
+            windowInfo={sunnahWindow}
+            challengeState={sunnahChallenge}
+            onAcceptChallenge={onAcceptSunnahChallenge}
+            onTogglePrayer={onToggleSunnahPrayer}
+            onToggleMorningEvening={onToggleSunnahMorningEvening}
+            onTogglePostPrayer={onToggleSunnahPostPrayer}
+            onToggleFasting={onToggleSunnahFasting}
+            onOpenMorningEveningAdhkar={onOpenMorningEveningAdhkar}
+            onOpenPostPrayerAdhkar={onOpenPostPrayerAdhkar}
+          />
+
           {/* Daily Missions List */}
           <section className="grid gap-4 md:grid-cols-2">
             {DAILY_MISSIONS.map((mission) => {

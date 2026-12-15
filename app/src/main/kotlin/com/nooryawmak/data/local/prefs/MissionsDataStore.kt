@@ -7,6 +7,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.nooryawmak.data.model.AudioCategory
+import com.nooryawmak.data.seed.PostPrayerAdhkarCatalog
+import com.nooryawmak.data.seed.PostPrayerDhikrItem
+import com.nooryawmak.data.seed.PostPrayerKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -59,6 +62,33 @@ data class MissionHistoryEntry(
 )
 
 @Serializable
+data class SunnahChallengeState(
+    val targetDateIso: String,
+    val accepted: Boolean = false,
+    val prayersDone: Map<String, Boolean> = mapOf(
+        "fajr" to false,
+        "dhuhr" to false,
+        "asr" to false,
+        "maghrib" to false,
+        "isha" to false
+    ),
+    val morningEveningAdhkarDone: Boolean = false,
+    val postPrayerAdhkarDone: Boolean = false,
+    val fastingDone: Boolean = false,
+    val rewardAwarded: Boolean = false
+) {
+    fun completedPillarsCount(): Int {
+        val prayerKeys = listOf("fajr", "dhuhr", "asr", "maghrib", "isha")
+        val prayersCount = prayerKeys.count { prayersDone[it] == true }
+        val adhkarCount = (if (morningEveningAdhkarDone) 1 else 0) + (if (postPrayerAdhkarDone) 1 else 0)
+        val fastingCount = if (fastingDone) 1 else 0
+        return prayersCount + adhkarCount + fastingCount
+    }
+
+    fun isFullyCompleted(): Boolean = accepted && completedPillarsCount() >= 8
+}
+
+@Serializable
 data class MissionsState(
     val lastResetDate: String = LocalDate.now().toString(),
     val progressByMissionId: Map<String, Int> = emptyMap(),
@@ -68,7 +98,13 @@ data class MissionsState(
     val totalPointsEarned: Int = 0,
     val totalMissionsCompleted: Int = 0,
     val unlockedAudioIds: List<String> = emptyList(),
-    val completedHistory: List<MissionHistoryEntry> = emptyList()
+    val completedHistory: List<MissionHistoryEntry> = emptyList(),
+    val currentStreak: Int = 1,
+    val bestStreak: Int = 1,
+    val lastStreakDate: String = LocalDate.now().toString(),
+    val postPrayerCounts: Map<String, Int> = emptyMap(),
+    val sunnahChallenge: SunnahChallengeState? = null,
+    val sunnahChallengesCompleted: Int = 0
 )
 
 object NoorMissionsCatalog {
@@ -232,6 +268,18 @@ object NoorMissionsCatalog {
             titleAr = "مُقتني الأصوات",
             descriptionAr = "فتح تسجيل صوتي من متجر الأصوات بنقاطك",
             unlocked = state.unlockedAudioIds.isNotEmpty()
+        ),
+        AchievementBadge(
+            id = "badge_streak_7",
+            titleAr = "نورٌ مستمر (٧ أيام)",
+            descriptionAr = "الدخول والمواظبة على الذكر ٧ أيام متتالية",
+            unlocked = state.bestStreak >= 7
+        ),
+        AchievementBadge(
+            id = "badge_sunnah_hero",
+            titleAr = "بطل تحدي السنة",
+            descriptionAr = "إتمام تحدي صيام الإثنين أو الخميس بالصلاة والأذكار والصيام",
+            unlocked = state.sunnahChallengesCompleted >= 1
         )
     )
 }
@@ -251,15 +299,36 @@ class MissionsDataStore(private val context: Context) {
         normalizeForToday(decoded)
     }
 
-    private fun normalizeForToday(state: MissionsState, today: String = LocalDate.now().toString()): MissionsState {
-        return if (state.lastResetDate == today) {
+    private fun normalizeForToday(state: MissionsState, today: LocalDate = LocalDate.now()): MissionsState {
+        val todayStr = today.toString()
+        val yesterdayStr = today.minusDays(1).toString()
+
+        val streakChanged = state.lastStreakDate != todayStr
+        val nextStreak = if (streakChanged) {
+            if (state.lastStreakDate == yesterdayStr) (state.currentStreak + 1).coerceAtLeast(1) else 1
+        } else {
+            state.currentStreak.coerceAtLeast(1)
+        }
+        val nextBest = maxOf(state.bestStreak.coerceAtLeast(1), nextStreak)
+
+        return if (state.lastResetDate == todayStr && !streakChanged) {
             state
+        } else if (state.lastResetDate == todayStr) {
+            state.copy(
+                currentStreak = nextStreak,
+                bestStreak = nextBest,
+                lastStreakDate = todayStr
+            )
         } else {
             state.copy(
-                lastResetDate = today,
+                lastResetDate = todayStr,
                 progressByMissionId = emptyMap(),
                 awardedMissionIdsToday = emptyList(),
-                pausedMissionIds = emptyList()
+                pausedMissionIds = emptyList(),
+                postPrayerCounts = emptyMap(),
+                currentStreak = nextStreak,
+                bestStreak = nextBest,
+                lastStreakDate = todayStr
             )
         }
     }
@@ -271,10 +340,71 @@ class MissionsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun incrementPostPrayerDhikr(prayer: PostPrayerKey, item: PostPrayerDhikrItem) {
+        mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            val key = PostPrayerAdhkarCatalog.progressKey(prayer, item.id)
+            val target = item.targetFor(prayer)
+            val current = state.postPrayerCounts[key] ?: 0
+            if (current >= target) return@withLock
+            val updated = state.postPrayerCounts.toMutableMap().apply {
+                put(key, current + 1)
+            }
+            saveLocked(state.copy(postPrayerCounts = updated))
+        }
+    }
+
+    suspend fun resetPostPrayer(prayer: PostPrayerKey) {
+        mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            val prefix = "${prayer.id}:"
+            val filtered = state.postPrayerCounts.filterKeys { !it.startsWith(prefix) }
+            saveLocked(state.copy(postPrayerCounts = filtered))
+        }
+    }
+
+    suspend fun updateSunnahChallenge(
+        targetDateIso: String,
+        targetDayNameAr: String,
+        transform: (SunnahChallengeState) -> SunnahChallengeState
+    ): Boolean {
+        return mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            val current = state.sunnahChallenge?.takeIf { it.targetDateIso == targetDateIso }
+                ?: SunnahChallengeState(targetDateIso = targetDateIso)
+            val updated = transform(current)
+            val shouldAward = updated.isFullyCompleted() && !updated.rewardAwarded
+            val finalChallenge = if (shouldAward) updated.copy(rewardAwarded = true) else updated
+            val rewardPts = com.nooryawmak.domain.prayer.SunnahChallengeEvaluator.REWARD_POINTS
+
+            val nextState = state.copy(
+                sunnahChallenge = finalChallenge,
+                pointsBalance = if (shouldAward) state.pointsBalance + rewardPts else state.pointsBalance,
+                totalPointsEarned = if (shouldAward) state.totalPointsEarned + rewardPts else state.totalPointsEarned,
+                sunnahChallengesCompleted = if (shouldAward) state.sunnahChallengesCompleted + 1 else state.sunnahChallengesCompleted,
+                completedHistory = if (shouldAward) {
+                    (listOf(
+                        MissionHistoryEntry(
+                            dateIso = LocalDate.now().toString(),
+                            missionId = "sunnah_fasting_$targetDateIso",
+                            titleAr = "تحدي صيام $targetDayNameAr",
+                            points = rewardPts
+                        )
+                    ) + state.completedHistory).take(60)
+                } else {
+                    state.completedHistory
+                }
+            )
+            saveLocked(nextState)
+            shouldAward
+        }
+    }
+
     suspend fun advanceMission(missionId: String, delta: Int = 1): DailyMissionDefinition? {
         if (delta <= 0) return null
         return mutex.withLock {
-            val today = LocalDate.now().toString()
+            val today = LocalDate.now()
+            val todayStr = today.toString()
             val state = normalizeForToday(stateFlow.first(), today)
             val def = NoorMissionsCatalog.dailyMissions.firstOrNull { it.id == missionId } ?: return@withLock null
             if (state.pausedMissionIds.contains(missionId)) return@withLock null
@@ -288,14 +418,14 @@ class MissionsDataStore(private val context: Context) {
                 put(missionId, nextCount)
             }
             val nextState = state.copy(
-                lastResetDate = today,
+                lastResetDate = todayStr,
                 progressByMissionId = updatedProgress,
                 awardedMissionIdsToday = if (newlyAwarded) state.awardedMissionIdsToday + missionId else state.awardedMissionIdsToday,
                 pointsBalance = if (newlyAwarded) state.pointsBalance + def.rewardPoints else state.pointsBalance,
                 totalPointsEarned = if (newlyAwarded) state.totalPointsEarned + def.rewardPoints else state.totalPointsEarned,
                 totalMissionsCompleted = if (newlyAwarded) state.totalMissionsCompleted + 1 else state.totalMissionsCompleted,
                 completedHistory = if (newlyAwarded) {
-                    (listOf(MissionHistoryEntry(today, def.id, def.titleAr, def.rewardPoints)) + state.completedHistory).take(60)
+                    (listOf(MissionHistoryEntry(todayStr, def.id, def.titleAr, def.rewardPoints)) + state.completedHistory).take(60)
                 } else {
                     state.completedHistory
                 }

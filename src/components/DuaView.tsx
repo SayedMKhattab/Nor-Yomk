@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Heart, Play, Search, Share2 } from 'lucide-react';
 import { DUA_CATEGORIES } from '../data/islamicContent';
 import { isolatedAudioEngine } from '../utils/audioManager';
@@ -7,6 +7,7 @@ import { DuaItem, NoorAppSettings } from '../types/noor';
 interface DuaViewProps {
   duas: DuaItem[];
   settings: NoorAppSettings;
+  pendingCategory?: { category: string; key: number } | null;
   onToggleFavorite: (id: string) => void;
   onPlayAudio: (dua: DuaItem) => void;
   onShare: (text: string) => void;
@@ -15,12 +16,20 @@ interface DuaViewProps {
 export const DuaView: React.FC<DuaViewProps> = ({
   duas,
   settings,
+  pendingCategory,
   onToggleFavorite,
   onPlayAudio,
   onShare,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('الكل');
   const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    if (pendingCategory?.category) {
+      setSelectedCategory(pendingCategory.category);
+      setQuery('');
+    }
+  }, [pendingCategory]);
 
   const filtered = useMemo(() => {
     const q = query.trim();

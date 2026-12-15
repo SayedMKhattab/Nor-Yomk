@@ -8,10 +8,14 @@ import {
   PrayerDaySchedule,
   PrayerId,
   PrayerSetting,
+  PostPrayerProgressState,
   QuranBookmark,
   RecentlyPlayedAudio,
+  SunnahChallengeState,
 } from '../types/noor';
 import { createInitialMissionsState, normalizeMissionsForDate } from './missions';
+import { getLocalDateIso } from './prayerTimes';
+import { createDefaultSunnahChallengeState } from './sunnahChallenge';
 
 const KEYS = {
   SETTINGS: 'noor_settings_v1',
@@ -24,6 +28,8 @@ const KEYS = {
   STATS: 'noor_daily_stats_v1',
   RECENT_AUDIO: 'noor_recent_audio_v1',
   MISSIONS: 'noor_missions_v1',
+  POST_PRAYER: 'noor_post_prayer_v1',
+  SUNNAH_CHALLENGE: 'noor_sunnah_challenge_v1',
 };
 
 export const DEFAULT_SETTINGS: NoorAppSettings = {
@@ -157,10 +163,37 @@ export const noorStorage = {
       pausedMissionIds: Array.isArray(raw.pausedMissionIds) ? raw.pausedMissionIds : [],
       unlockedAudioIds: Array.isArray(raw.unlockedAudioIds) ? raw.unlockedAudioIds : [],
       completedHistory: Array.isArray(raw.completedHistory) ? raw.completedHistory : [],
+      currentStreak: typeof raw.currentStreak === 'number' ? raw.currentStreak : 1,
+      bestStreak: typeof raw.bestStreak === 'number' ? raw.bestStreak : 1,
+      lastStreakDate: typeof raw.lastStreakDate === 'string' ? raw.lastStreakDate : initial.lastResetDate,
     };
     return normalizeMissionsForDate(merged);
   },
   saveMissions: (state: MissionsState) => writeJson(KEYS.MISSIONS, state),
+
+  loadPostPrayerProgress: (): PostPrayerProgressState => {
+    const todayIso = getLocalDateIso();
+    const raw = readJson<Partial<PostPrayerProgressState>>(KEYS.POST_PRAYER, {});
+    if (raw.dateIso === todayIso && raw.countsByPrayerAndId) {
+      return { dateIso: todayIso, countsByPrayerAndId: raw.countsByPrayerAndId };
+    }
+    return { dateIso: todayIso, countsByPrayerAndId: {} };
+  },
+  savePostPrayerProgress: (state: PostPrayerProgressState) => writeJson(KEYS.POST_PRAYER, state),
+
+  loadSunnahChallenge: (targetDateIso: string): SunnahChallengeState => {
+    const raw = readJson<Partial<SunnahChallengeState>>(KEYS.SUNNAH_CHALLENGE, {});
+    if (raw.targetDateIso === targetDateIso) {
+      const def = createDefaultSunnahChallengeState(targetDateIso);
+      return {
+        ...def,
+        ...raw,
+        prayersDone: { ...def.prayersDone, ...(raw.prayersDone ?? {}) },
+      };
+    }
+    return createDefaultSunnahChallengeState(targetDateIso);
+  },
+  saveSunnahChallenge: (state: SunnahChallengeState) => writeJson(KEYS.SUNNAH_CHALLENGE, state),
 
   resetAll: (): void => {
     Object.values(KEYS).forEach((k) => localStorage.removeItem(k));

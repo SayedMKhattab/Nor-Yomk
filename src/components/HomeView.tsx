@@ -4,11 +4,13 @@ import {
   BookOpen,
   Coins,
   Compass,
+  Flame,
   Heart,
   MapPin,
   Play,
   Sparkles,
   Square,
+  Sun,
   Trophy,
   Volume2,
 } from 'lucide-react';
@@ -28,11 +30,15 @@ import {
   MissionsState,
   NoorAppSettings,
   NoorTab,
+  PostPrayerKey,
   PrayerDaySchedule,
   PrayerId,
   QuranSurah,
+  SunnahChallengeState,
 } from '../types/noor';
+import { SunnahChallengeWindow } from '../utils/sunnahChallenge';
 import { GeometricLattice } from './IslamicVisuals';
+import { SunnahChallengeCard } from './SunnahChallengeCard';
 
 interface HomeViewProps {
   settings: NoorAppSettings;
@@ -43,10 +49,20 @@ interface HomeViewProps {
   hadiths: HadithItem[];
   missionsState: MissionsState;
   audioState: CategoryAudioState;
+  sunnahWindow: SunnahChallengeWindow;
+  sunnahChallenge: SunnahChallengeState;
+  onAcceptSunnahChallenge: () => void;
+  onToggleSunnahPrayer: (prayer: PostPrayerKey) => void;
+  onToggleSunnahMorningEvening: () => void;
+  onToggleSunnahPostPrayer: () => void;
+  onToggleSunnahFasting: () => void;
   onStopAudio: () => void;
   onPlayDhikrAudio: (d: DhikrItem) => void;
   onPlayDuaAudio: (d: DuaItem) => void;
   onNavigate: (tab: NoorTab) => void;
+  onOpenPostPrayer: (prayer: PostPrayerKey) => void;
+  onOpenSurah: (surahNumber: number) => void;
+  onOpenMorningEveningAdhkar: () => void;
   onOpenHadith: () => void;
   onOpenCreatorSupport: () => void;
 }
@@ -54,6 +70,14 @@ interface HomeViewProps {
 const ORDERED_PRAYERS: Array<{ id: PrayerId; label: string }> = [
   { id: 'fajr', label: 'الفجر' },
   { id: 'sunrise', label: 'الشروق' },
+  { id: 'dhuhr', label: 'الظهر' },
+  { id: 'asr', label: 'العصر' },
+  { id: 'maghrib', label: 'المغرب' },
+  { id: 'isha', label: 'العشاء' },
+];
+
+const OBLIGATORY_PRAYER_META: Array<{ id: PostPrayerKey; label: string }> = [
+  { id: 'fajr', label: 'الفجر' },
   { id: 'dhuhr', label: 'الظهر' },
   { id: 'asr', label: 'العصر' },
   { id: 'maghrib', label: 'المغرب' },
@@ -69,10 +93,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
   hadiths,
   missionsState,
   audioState,
+  sunnahWindow,
+  sunnahChallenge,
+  onAcceptSunnahChallenge,
+  onToggleSunnahPrayer,
+  onToggleSunnahMorningEvening,
+  onToggleSunnahPostPrayer,
+  onToggleSunnahFasting,
   onStopAudio,
   onPlayDhikrAudio,
   onPlayDuaAudio,
   onNavigate,
+  onOpenPostPrayer,
+  onOpenSurah,
+  onOpenMorningEveningAdhkar,
   onOpenHadith,
   onOpenCreatorSupport,
 }) => {
@@ -90,20 +124,55 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const nowSeconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
   const nextPrayer = useMemo(() => {
-    for (const p of ORDERED_PRAYERS) {
+    for (let i = 0; i < ORDERED_PRAYERS.length; i++) {
+      const p = ORDERED_PRAYERS[i];
       const mins = getMinutesForPrayer(schedule, p.id);
       if (mins * 60 > nowSeconds) {
-        return { ...p, minutes: mins, remainingSeconds: mins * 60 - nowSeconds };
+        const prevIdx = (i - 1 + ORDERED_PRAYERS.length) % ORDERED_PRAYERS.length;
+        const prevMins = getMinutesForPrayer(schedule, ORDERED_PRAYERS[prevIdx].id);
+        const spanSecs = (i === 0 ? 1440 - prevMins + mins : mins - prevMins) * 60;
+        const remainingSecs = mins * 60 - nowSeconds;
+        const elapsedPct =
+          spanSecs > 0
+            ? Math.max(0, Math.min(100, Math.round(((spanSecs - remainingSecs) / spanSecs) * 100)))
+            : 0;
+        return { ...p, minutes: mins, remainingSeconds: remainingSecs, elapsedPct };
       }
     }
     const fajrMins = schedule.fajrMinutes;
+    const ishaMins = schedule.ishaMinutes;
+    const spanSecs = (1440 - ishaMins + fajrMins) * 60;
+    const remainingSecs = 86400 - nowSeconds + fajrMins * 60;
+    const elapsedPct =
+      spanSecs > 0
+        ? Math.max(0, Math.min(100, Math.round(((spanSecs - remainingSecs) / spanSecs) * 100)))
+        : 0;
     return {
       id: 'fajr' as PrayerId,
       label: 'الفجر',
       minutes: fajrMins,
-      remainingSeconds: 86400 - nowSeconds + fajrMins * 60,
+      remainingSeconds: remainingSecs,
+      elapsedPct,
     };
   }, [schedule, nowSeconds]);
+
+  const recentObligatoryPrayer = useMemo(() => {
+    const nowMins = Math.floor(nowSeconds / 60);
+    for (let i = OBLIGATORY_PRAYER_META.length - 1; i >= 0; i--) {
+      const p = OBLIGATORY_PRAYER_META[i];
+      if (nowMins >= getMinutesForPrayer(schedule, p.id)) {
+        return p;
+      }
+    }
+    return OBLIGATORY_PRAYER_META[OBLIGATORY_PRAYER_META.length - 1];
+  }, [schedule, nowSeconds]);
+
+  const isMorningWindow = now.getHours() < 15;
+  const isFriday = now.getDay() === 5;
+  const lastReadSurahObj = useMemo(
+    () => surahs.find((s) => s.number === (settings.lastReadSurah || 1)) ?? null,
+    [surahs, settings.lastReadSurah]
+  );
 
   const countdown = `${String(Math.floor(nextPrayer.remainingSeconds / 3600)).padStart(2, '0')}:${String(
     Math.floor((nextPrayer.remainingSeconds % 3600) / 60)
@@ -172,6 +241,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => onNavigate('missions')}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#C9A23F]/45 bg-[#FBF8F1] px-3 text-xs font-semibold text-[#0B3D2E] hover:bg-[#F3EDE0] dark:border-[#C9A23F]/35 dark:bg-[#162C24] dark:text-[#E2BE62]"
+          >
+            <Flame className="h-3.5 w-3.5 text-[#C9A23F]" />
+            <span className="tabular-nums">مواظبة: {missionsState.currentStreak || 1} يوم</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => onNavigate('prayer')}
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E2DAC7] bg-[#FBF8F1] px-3 text-xs font-medium text-[#14241E] hover:bg-[#F2ECE0] dark:border-[#234136] dark:bg-[#0A1914] dark:text-[#F3EFE6] dark:hover:bg-[#19332A]"
           >
@@ -190,7 +268,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </section>
 
-      {/* 2. Premium Next Prayer Card with Exact Time & Countdown */}
+      {/* 2. Premium Next Prayer Card with Exact Time, Countdown & Elapsed Progress */}
       <section className="relative overflow-hidden rounded-3xl border border-[#C9A23F]/35 bg-gradient-to-bl from-[#0B3D2E] via-[#12533F] to-[#082B20] p-6 text-[#FBF8F1] shadow-md sm:p-7">
         <GeometricLattice className="pointer-events-none absolute -left-16 -top-16 h-64 w-64 text-[#C9A23F]" />
 
@@ -215,7 +293,113 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </p>
           </div>
         </div>
+
+        {/* Prayer Interval Elapsed Progress Bar */}
+        <div className="relative z-10 mt-5 space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] text-[#FBF8F1]/80">
+            <span>انقضى من الوقت نحو {nextPrayer.label}</span>
+            <span className="tabular-nums font-semibold text-[#E2BE62]">{nextPrayer.elapsedPct}%</span>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+            <div
+              className="h-full rounded-full bg-[#E2BE62] transition-all duration-500"
+              style={{ width: `${nextPrayer.elapsedPct}%` }}
+            />
+          </div>
+        </div>
       </section>
+
+      {/* Smart Time-Aware & Daily Shortcuts Bar */}
+      <section className={`grid gap-2.5 sm:grid-cols-2 ${isFriday ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+        <button
+          type="button"
+          onClick={onOpenMorningEveningAdhkar}
+          className="noor-card flex min-h-[60px] items-center gap-3 p-3.5 text-right transition-colors hover:border-[#0B3D2E] dark:hover:border-[#34B288]"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F3EDE0] text-[#0B3D2E] dark:bg-[#19332A] dark:text-[#E2BE62]">
+            <Sun className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-[#0B3D2E] dark:text-[#34B288]">
+              {isMorningWindow ? 'أذكار الصباح' : 'أذكار المساء'}
+            </p>
+            <p className="text-[11px] text-[#556960] dark:text-[#A9BEB4]">
+              افتح حصن المسلم الآن
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onOpenPostPrayer(recentObligatoryPrayer.id)}
+          className="noor-card flex min-h-[60px] items-center gap-3 p-3.5 text-right transition-colors hover:border-[#0B3D2E] dark:hover:border-[#34B288]"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F3EDE0] text-[#0B3D2E] dark:bg-[#19332A] dark:text-[#E2BE62]">
+            <Heart className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-[#0B3D2E] dark:text-[#34B288]">
+              أذكار بعد صلاة {recentObligatoryPrayer.label}
+            </p>
+            <p className="text-[11px] text-[#556960] dark:text-[#A9BEB4]">
+              الورد المأثور دبر الصلاة
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onOpenSurah(settings.lastReadSurah || 1)}
+          className="noor-card flex min-h-[60px] items-center gap-3 p-3.5 text-right transition-colors hover:border-[#0B3D2E] dark:hover:border-[#34B288]"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F3EDE0] text-[#0B3D2E] dark:bg-[#19332A] dark:text-[#E2BE62]">
+            <BookOpen className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-xs font-bold text-[#0B3D2E] dark:text-[#34B288]">
+              تابع القراءة: {lastReadSurahObj ? lastReadSurahObj.name : 'سورة الفاتحة'}
+            </p>
+            <p className="text-[11px] text-[#556960] dark:text-[#A9BEB4]">
+              الآية {settings.lastReadAyah || 1} من المصحف
+            </p>
+          </div>
+        </button>
+
+        {isFriday && (
+          <button
+            type="button"
+            onClick={() => onOpenSurah(18)}
+            className="noor-card flex min-h-[60px] items-center gap-3 border-[#C9A23F]/55 p-3.5 text-right transition-colors hover:border-[#0B3D2E] dark:hover:border-[#34B288]"
+          >
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B3D2E] text-[#E2BE62] dark:bg-[#34B288] dark:text-[#06231A]">
+              <Sparkles className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[#0B3D2E] dark:text-[#E2BE62]">
+                ورد الجمعة: سورة الكهف
+              </p>
+              <p className="text-[11px] text-[#556960] dark:text-[#A9BEB4]">
+                نورٌ ما بين الجمعتين
+              </p>
+            </div>
+          </button>
+        )}
+      </section>
+
+      {/* Monday / Thursday Sunnah Fasting Hero Challenge (Sunday & Wednesday 1h after Isha + Mon/Thu) */}
+      {sunnahWindow.isVisibleOnHome && (
+        <SunnahChallengeCard
+          windowInfo={sunnahWindow}
+          challengeState={sunnahChallenge}
+          onAcceptChallenge={onAcceptSunnahChallenge}
+          onTogglePrayer={onToggleSunnahPrayer}
+          onToggleMorningEvening={onToggleSunnahMorningEvening}
+          onTogglePostPrayer={onToggleSunnahPostPrayer}
+          onToggleFasting={onToggleSunnahFasting}
+          onOpenMorningEveningAdhkar={onOpenMorningEveningAdhkar}
+          onOpenPostPrayerAdhkar={onOpenPostPrayer}
+        />
+      )}
 
       {/* 3. Compact Daily Dua / Audio Reminder Card */}
       {dailyDua && (

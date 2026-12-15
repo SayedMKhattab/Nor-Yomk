@@ -53,23 +53,32 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nooryawmak.data.local.prefs.MissionKind
 import com.nooryawmak.data.local.prefs.NoorMissionsCatalog
+import com.nooryawmak.data.local.prefs.SunnahChallengeState
+import com.nooryawmak.data.seed.PostPrayerKey
+import com.nooryawmak.domain.prayer.SunnahChallengeEvaluator
 import com.nooryawmak.ui.NoorViewModel
+import com.nooryawmak.ui.components.SunnahChallengeCard
 import com.nooryawmak.ui.theme.EmeraldDeep
 import com.nooryawmak.ui.theme.EmeraldMedium
 import com.nooryawmak.ui.theme.IvoryCanvas
 import com.nooryawmak.ui.theme.NoorSurfaceCard
 import com.nooryawmak.ui.theme.SoftGold
 import com.nooryawmak.ui.theme.SoftGoldLight
+import java.time.LocalDate
+import java.time.LocalTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MissionsScreen(
     viewModel: NoorViewModel,
     onOpenQuran: () -> Unit,
+    onOpenMorningEveningAdhkar: () -> Unit = {},
+    onOpenPostPrayerAdhkar: (PostPrayerKey) -> Unit = {},
     onBack: () -> Unit
 ) {
     val missionsState by viewModel.missionsState.collectAsStateWithLifecycle()
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+    val todaySchedule by viewModel.todaySchedule.collectAsStateWithLifecycle()
 
     var activeSection by remember { mutableStateOf("missions") } // "missions" or "store"
 
@@ -171,17 +180,17 @@ fun MissionsScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Text(
-                                text = "إجمالي المكتسب: ${missionsState.totalPointsEarned} نقطة",
+                                text = "المواظبة: ${missionsState.currentStreak} يوم (الأفضل ${missionsState.bestStreak})",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = SoftGold
                             )
                             Text(
-                                text = "المهام المكتملة: ${missionsState.totalMissionsCompleted}",
+                                text = "إجمالي المكتسب: ${missionsState.totalPointsEarned} نقطة",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = IvoryCanvas.copy(alpha = 0.82f)
+                                color = IvoryCanvas.copy(alpha = 0.85f)
                             )
                         }
                     }
@@ -212,6 +221,44 @@ fun MissionsScreen(
             }
 
             if (activeSection == "missions") {
+                item {
+                    val today = LocalDate.now()
+                    val nowTime = LocalTime.now()
+                    val sunnahWindow = remember(todaySchedule, today.toString(), nowTime.hour, nowTime.minute) {
+                        SunnahChallengeEvaluator.evaluate(
+                            today = today,
+                            nowTime = nowTime,
+                            todaySchedule = todaySchedule,
+                            resolveScheduleForDate = { d -> viewModel.calculateScheduleForDate(d) }
+                        )
+                    }
+                    val challengeState = missionsState.sunnahChallenge
+                        ?.takeIf { it.targetDateIso == sunnahWindow.targetDateIso }
+                        ?: SunnahChallengeState(targetDateIso = sunnahWindow.targetDateIso)
+
+                    SunnahChallengeCard(
+                        windowInfo = sunnahWindow,
+                        challengeState = challengeState,
+                        onAcceptChallenge = {
+                            viewModel.acceptSunnahChallenge(sunnahWindow.targetDateIso, sunnahWindow.targetDayNameAr)
+                        },
+                        onTogglePrayer = { p ->
+                            viewModel.toggleSunnahPrayer(sunnahWindow.targetDateIso, sunnahWindow.targetDayNameAr, p)
+                        },
+                        onToggleMorningEvening = {
+                            viewModel.toggleSunnahMorningEvening(sunnahWindow.targetDateIso, sunnahWindow.targetDayNameAr)
+                        },
+                        onTogglePostPrayer = {
+                            viewModel.toggleSunnahPostPrayer(sunnahWindow.targetDateIso, sunnahWindow.targetDayNameAr)
+                        },
+                        onToggleFasting = {
+                            viewModel.toggleSunnahFasting(sunnahWindow.targetDateIso, sunnahWindow.targetDayNameAr)
+                        },
+                        onOpenMorningEveningAdhkar = onOpenMorningEveningAdhkar,
+                        onOpenPostPrayerAdhkar = onOpenPostPrayerAdhkar
+                    )
+                }
+
                 items(NoorMissionsCatalog.dailyMissions, key = { it.id }) { mission ->
                     val current = missionsState.progressByMissionId[mission.id] ?: 0
                     val isDone = missionsState.awardedMissionIdsToday.contains(mission.id)

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { MapPin, Moon, Play, RefreshCw, Square } from 'lucide-react';
+import { Heart, MapPin, Moon, Play, RefreshCw, Square } from 'lucide-react';
 import { SUPPORTED_CITIES } from '../data/islamicContent';
 import { CategoryAudioState, isolatedAudioEngine } from '../utils/audioManager';
 import { formatMinutesArabic, getMinutesForPrayer, validateQiyamTime } from '../utils/prayerTimes';
 import {
   CityOption,
   NoorAppSettings,
+  PostPrayerKey,
   PrayerDaySchedule,
   PrayerId,
   PrayerNotificationMode,
@@ -23,6 +24,7 @@ interface PrayerViewProps {
   onUpdateQiyam: (enabled: boolean, hour: number, minute: number, mode: PrayerNotificationMode) => void;
   onPlayAdhan: (prayer: PrayerSetting) => void;
   onStopAudio: () => void;
+  onOpenPostPrayerAdhkar: (prayer: PostPrayerKey) => void;
 }
 
 const MODE_LABELS: Record<PrayerNotificationMode, string> = {
@@ -45,6 +47,7 @@ export const PrayerView: React.FC<PrayerViewProps> = ({
   onUpdateQiyam,
   onPlayAdhan,
   onStopAudio,
+  onOpenPostPrayerAdhkar,
 }) => {
   const [qiyamHour, setQiyamHour] = useState(settings.qiyam.hour);
   const [qiyamMinute, setQiyamMinute] = useState(settings.qiyam.minute);
@@ -190,6 +193,17 @@ export const PrayerView: React.FC<PrayerViewProps> = ({
                   ))}
                 </select>
               </div>
+
+              {id !== 'sunrise' && (
+                <button
+                  type="button"
+                  onClick={() => onOpenPostPrayerAdhkar(id as PostPrayerKey)}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl border border-[#C9A23F]/45 bg-[#FBF8F1] px-3 text-xs font-semibold text-[#0B3D2E] transition-colors hover:bg-[#F3EDE0] dark:border-[#C9A23F]/35 dark:bg-[#162C24] dark:text-[#E2BE62] dark:hover:bg-[#1E3B30]"
+                >
+                  <Heart className="h-3.5 w-3.5 text-[#C9A23F]" />
+                  <span>أذكار بعد صلاة {item.arabicName}</span>
+                </button>
+              )}
             </article>
           );
         })}
