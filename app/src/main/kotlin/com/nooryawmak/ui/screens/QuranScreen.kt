@@ -1,20 +1,33 @@
 package com.nooryawmak.ui.screens
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,8 +38,12 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -41,15 +58,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -57,11 +78,14 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nooryawmak.NoorTab
 import com.nooryawmak.data.local.prefs.NoorSkinsCatalog
 import com.nooryawmak.data.model.AudioAvailability
 import com.nooryawmak.data.model.AudioCategory
@@ -69,9 +93,13 @@ import com.nooryawmak.data.model.QuranAyahDto
 import com.nooryawmak.data.model.QuranSurahDto
 import com.nooryawmak.data.seed.IslamicContentSeed
 import com.nooryawmak.ui.NoorViewModel
+import com.nooryawmak.ui.components.MushafOrnamentOverlay
 import com.nooryawmak.ui.theme.NoorSurfaceCard
 import com.nooryawmak.ui.theme.QuranicFontFamily
 import com.nooryawmak.ui.theme.SoftGold
+import com.nooryawmak.ui.theme.SoftGoldBright
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private fun toArabicDigits(num: Int): String {
     val map = "٠١٢٣٤٥٦٧٨٩"
@@ -80,10 +108,14 @@ private fun toArabicDigits(num: Int): String {
     }.joinToString("")
 }
 
-private data class MushafPageGroup(
+private data class GlobalMushafSlide(
+    val surah: QuranSurahDto,
     val pageNumber: Int,
     val juzNumber: Int,
-    val ayahs: List<QuranAyahDto>
+    val ayahs: List<QuranAyahDto>,
+    val pageInSurah: Int,
+    val totalPagesInSurah: Int,
+    val startsSurah: Boolean
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,6 +123,9 @@ private data class MushafPageGroup(
 fun QuranScreen(
     viewModel: NoorViewModel,
     onOpenPageSkins: () -> Unit = {},
+    onOpenStore: () -> Unit = {},
+    onSelectAppTab: (NoorTab) -> Unit = {},
+    onReadingModeChanged: (Boolean) -> Unit = {},
     requestedSurahNumber: Int? = null,
     requestKey: Int = 0
 ) {
@@ -101,49 +136,18 @@ fun QuranScreen(
     val missionsState by viewModel.missionsState.collectAsStateWithLifecycle()
     val activePageSkin = NoorSkinsCatalog.getPageCoverSkin(missionsState.equippedPageSkinId)
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
-    var selectedSurah by remember { mutableStateOf<QuranSurahDto?>(null) }
-    var activePageIndex by remember { mutableIntStateOf(0) }
-    var viewAllPagesMode by remember { mutableStateOf(false) }
-    var mushafSepia by remember { mutableStateOf(true) }
-    var selectedAyahForTafsir by remember { mutableStateOf<QuranAyahDto?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedTopicId by remember { mutableStateOf<String?>(null) }
-
-    fun openSurah(surah: QuranSurahDto, ayahNumber: Int = 1) {
-        selectedSurah = surah
-        selectedAyahForTafsir = null
-        val targetAyah = surah.ayahs.firstOrNull { it.n == ayahNumber } ?: surah.ayahs.firstOrNull()
-        if (targetAyah != null) {
-            val pageNumbers = surah.ayahs.map { it.p }.distinct()
-            val idx = pageNumbers.indexOf(targetAyah.p)
-            activePageIndex = if (idx >= 0) idx else 0
-        } else {
-            activePageIndex = 0
-        }
-        viewModel.updateLastReadQuran(surah.number, ayahNumber)
-    }
-
-    LaunchedEffect(requestKey, requestedSurahNumber, surahs) {
-        if (requestKey > 0 && requestedSurahNumber != null && surahs.isNotEmpty()) {
-            surahs.firstOrNull { it.number == requestedSurahNumber }?.let { surah ->
-                openSurah(surah, 1)
-            }
-        }
-    }
-
-    selectedSurah?.let { surah ->
-        val surahAudioFile = "surah_%03d.mp3".format(surah.number)
-        val availability = viewModel.audioAvailability(AudioCategory.QURAN, surahAudioFile)
-
-        val mushafPages = remember(surah) {
-            val groups = mutableListOf<MushafPageGroup>()
+    val allMushafSlides = remember(surahs) {
+        val slides = mutableListOf<GlobalMushafSlide>()
+        surahs.forEach { surah ->
+            val rawGroups = mutableListOf<Triple<Int, Int, List<QuranAyahDto>>>()
             val bucket = mutableListOf<QuranAyahDto>()
             var currentPage = -1
             var currentJuz = 1
             for (ayah in surah.ayahs) {
                 if (ayah.p != currentPage && bucket.isNotEmpty()) {
-                    groups.add(MushafPageGroup(currentPage, currentJuz, bucket.toList()))
+                    rawGroups.add(Triple(currentPage, currentJuz, bucket.toList()))
                     bucket.clear()
                 }
                 currentPage = ayah.p
@@ -151,33 +155,136 @@ fun QuranScreen(
                 bucket.add(ayah)
             }
             if (bucket.isNotEmpty()) {
-                groups.add(MushafPageGroup(currentPage, currentJuz, bucket.toList()))
+                rawGroups.add(Triple(currentPage, currentJuz, bucket.toList()))
             }
-            groups.toList()
+            rawGroups.forEachIndexed { idx, (pgNum, juzNum, ayahs) ->
+                slides.add(
+                    GlobalMushafSlide(
+                        surah = surah,
+                        pageNumber = pgNum,
+                        juzNumber = juzNum,
+                        ayahs = ayahs,
+                        pageInSurah = idx + 1,
+                        totalPagesInSurah = rawGroups.size,
+                        startsSurah = idx == 0
+                    )
+                )
+            }
+        }
+        slides.toList()
+    }
+
+    var isReadingMode by remember { mutableStateOf(false) }
+    var targetSlideIndex by remember { mutableIntStateOf(0) }
+    var jumpTrigger by remember { mutableIntStateOf(0) }
+    var mushafSepia by remember { mutableStateOf(true) }
+    var selectedAyahForTafsir by remember { mutableStateOf<Pair<QuranSurahDto, QuranAyahDto>?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedTopicId by remember { mutableStateOf<String?>(null) }
+
+    var topBarVisible by remember { mutableStateOf(false) }
+    var topBarTick by remember { mutableIntStateOf(0) }
+    var bottomBarVisible by remember { mutableStateOf(false) }
+    var bottomBarTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(isReadingMode) {
+        onReadingModeChanged(isReadingMode)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            onReadingModeChanged(false)
+        }
+    }
+
+    LaunchedEffect(topBarVisible, topBarTick) {
+        if (topBarVisible) {
+            delay(2000L)
+            topBarVisible = false
+        }
+    }
+
+    LaunchedEffect(bottomBarVisible, bottomBarTick) {
+        if (bottomBarVisible) {
+            delay(2000L)
+            bottomBarVisible = false
+        }
+    }
+
+    fun revealTopBar() {
+        topBarVisible = true
+        topBarTick += 1
+    }
+
+    fun revealBottomBar() {
+        bottomBarVisible = true
+        bottomBarTick += 1
+    }
+
+    fun openSurah(surah: QuranSurahDto, ayahNumber: Int = 1) {
+        val slideIdx = allMushafSlides.indexOfFirst {
+            it.surah.number == surah.number && it.ayahs.any { a -> a.n == ayahNumber }
+        }.let { found ->
+            if (found >= 0) found else allMushafSlides.indexOfFirst { it.surah.number == surah.number }
+        }.coerceAtLeast(0)
+
+        selectedAyahForTafsir = null
+        targetSlideIndex = slideIdx
+        jumpTrigger += 1
+        topBarVisible = false
+        bottomBarVisible = false
+        isReadingMode = true
+        viewModel.updateLastReadQuran(surah.number, ayahNumber)
+    }
+
+    LaunchedEffect(requestKey, requestedSurahNumber, allMushafSlides) {
+        if (requestKey > 0 && requestedSurahNumber != null && allMushafSlides.isNotEmpty()) {
+            surahs.firstOrNull { it.number == requestedSurahNumber }?.let { surah ->
+                openSurah(surah, 1)
+            }
+        }
+    }
+
+    if (isReadingMode && allMushafSlides.isNotEmpty()) {
+        val pagerState = rememberPagerState(
+            initialPage = targetSlideIndex.coerceIn(0, allMushafSlides.lastIndex),
+            pageCount = { allMushafSlides.size }
+        )
+
+        LaunchedEffect(jumpTrigger) {
+            val safeTarget = targetSlideIndex.coerceIn(0, allMushafSlides.lastIndex)
+            if (pagerState.currentPage != safeTarget) {
+                pagerState.scrollToPage(safeTarget)
+            }
         }
 
-        val safePageIndex = activePageIndex.coerceIn(0, (mushafPages.size - 1).coerceAtLeast(0))
-        val visiblePages = if (viewAllPagesMode) {
-            mushafPages
-        } else {
-            listOfNotNull(mushafPages.getOrNull(safePageIndex))
+        LaunchedEffect(pagerState.settledPage, allMushafSlides) {
+            val slide = allMushafSlides.getOrNull(pagerState.settledPage) ?: return@LaunchedEffect
+            val firstAyahNum = slide.ayahs.firstOrNull()?.n ?: 1
+            viewModel.updateLastReadQuran(slide.surah.number, firstAyahNum)
         }
 
-        val handleSelectAyah: (QuranAyahDto) -> Unit = { ayah ->
-            selectedAyahForTafsir = ayah
-            viewModel.updateLastReadQuran(surah.number, ayah.n)
-            val pIdx = mushafPages.indexOfFirst { it.pageNumber == ayah.p }
-            if (pIdx >= 0) activePageIndex = pIdx
+        val currentSlide = allMushafSlides.getOrNull(pagerState.currentPage) ?: allMushafSlides.first()
+        val currentSurah = currentSlide.surah
+        val surahAudioFile = "surah_%03d.mp3".format(currentSurah.number)
+        val availability = viewModel.audioAvailability(AudioCategory.QURAN, surahAudioFile)
+
+        val handleSelectAyah: (QuranSurahDto, QuranAyahDto) -> Unit = { surahObj, ayah ->
+            selectedAyahForTafsir = surahObj to ayah
+            viewModel.updateLastReadQuran(surahObj.number, ayah.n)
         }
 
-        // Authentic Tafsir Bottom Sheet when any Ayah is tapped
-        selectedAyahForTafsir?.let { activeAyah ->
+        selectedAyahForTafsir?.let { (activeSurahObj, activeAyah) ->
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             val tafsirText = tafsirs.getOrNull(activeAyah.g - 1).orEmpty()
-            val ayahIndex = surah.ayahs.indexOfFirst { it.g == activeAyah.g }
-            val prevAyah = if (ayahIndex > 0) surah.ayahs[ayahIndex - 1] else null
-            val nextAyah = if (ayahIndex in 0 until surah.ayahs.lastIndex) surah.ayahs[ayahIndex + 1] else null
-            val isBookmarked = bookmarks.any { it.id == "${surah.number}:${activeAyah.n}" }
+            val ayahIndex = activeSurahObj.ayahs.indexOfFirst { it.g == activeAyah.g }
+            val prevAyah = if (ayahIndex > 0) activeSurahObj.ayahs[ayahIndex - 1] else null
+            val nextAyah = if (ayahIndex in 0 until activeSurahObj.ayahs.lastIndex) {
+                activeSurahObj.ayahs[ayahIndex + 1]
+            } else {
+                null
+            }
+            val isBookmarked = bookmarks.any { it.id == "${activeSurahObj.number}:${activeAyah.n}" }
 
             ModalBottomSheet(
                 onDismissRequest = { selectedAyahForTafsir = null },
@@ -206,7 +313,7 @@ fun QuranScreen(
                     }
 
                     Text(
-                        text = "${surah.name} · الآية ${toArabicDigits(activeAyah.n)} (صفحة ${toArabicDigits(activeAyah.p)})",
+                        text = "${activeSurahObj.name} · الآية ${toArabicDigits(activeAyah.n)} (صفحة ${toArabicDigits(activeAyah.p)})",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -242,14 +349,14 @@ fun QuranScreen(
                     ) {
                         OutlinedButton(
                             enabled = prevAyah != null,
-                            onClick = { prevAyah?.let(handleSelectAyah) },
+                            onClick = { prevAyah?.let { handleSelectAyah(activeSurahObj, it) } },
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("الآية السابقة")
                         }
                         OutlinedButton(
                             enabled = nextAyah != null,
-                            onClick = { nextAyah?.let(handleSelectAyah) },
+                            onClick = { nextAyah?.let { handleSelectAyah(activeSurahObj, it) } },
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("الآية التالية")
@@ -261,7 +368,7 @@ fun QuranScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
-                            onClick = { viewModel.toggleQuranBookmark(surah, activeAyah.n, activeAyah.t) },
+                            onClick = { viewModel.toggleQuranBookmark(activeSurahObj, activeAyah.n, activeAyah.t) },
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
@@ -279,7 +386,7 @@ fun QuranScreen(
                                     type = "text/plain"
                                     putExtra(
                                         Intent.EXTRA_TEXT,
-                                        "${activeAyah.t} ﴿${activeAyah.n}﴾\n[${surah.name} : ${activeAyah.n}]\n\nالتفسير الميسر:\n$tafsirText"
+                                        "${activeAyah.t} ﴿${activeAyah.n}﴾\n[${activeSurahObj.name} : ${activeAyah.n}]\n\nالتفسير الميسر:\n$tafsirText"
                                     )
                                 }
                                 context.startActivity(Intent.createChooser(send, "مشاركة الآية والتفسير"))
@@ -294,137 +401,62 @@ fun QuranScreen(
             }
         }
 
-        Column(
+        val pageBg = if (mushafSepia) {
+            if (settings.isDarkTheme) activePageSkin.mushafPaperDark else activePageSkin.mushafPaperLight
+        } else {
+            MaterialTheme.colorScheme.surface
+        }
+        val pageTextColor = if (mushafSepia) {
+            if (settings.isDarkTheme) Color(0xFFF2E6CC) else Color(0xFF1F170B)
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
+        val accentGold = if (settings.isDarkTheme) activePageSkin.accentDark else activePageSkin.accentLight
+        val pageBorder = if (settings.isDarkTheme) activePageSkin.borderDark else activePageSkin.borderLight
+        val highlightBg = if (settings.isDarkTheme) {
+            Color(0xFFC9A23F).copy(alpha = 0.28f)
+        } else {
+            Color(0xFFE2BE62).copy(alpha = 0.38f)
+        }
+
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .background(pageBg)
         ) {
-            Spacer(modifier = Modifier.height(6.dp))
-            NoorSurfaceCard(contentPadding = 12.dp) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = {
-                                selectedSurah = null
-                                selectedAyahForTafsir = null
-                            }) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
-                            }
-                            Column {
-                                Text(surah.name, style = MaterialTheme.typography.titleLarge)
-                                Text(
-                                    "${surah.revelationType} · ${surah.ayahCount} آية · ${mushafPages.size} صفحة",
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
-                        }
-                        if (availability != AudioAvailability.MISSING) {
-                            OutlinedButton(onClick = {
-                                viewModel.playAudio(AudioCategory.QURAN, surahAudioFile, surah.name)
-                            }) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text("تلاوة")
-                            }
-                        }
-                    }
+            // Full-Screen Horizontal Swipeable Mushaf Pager (seamlessly spans all 114 Surahs)
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { slideIndex ->
+                val slide = allMushafSlides[slideIndex]
+                val slideSurah = slide.surah
 
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = !viewAllPagesMode,
-                            onClick = { viewAllPagesMode = false },
-                            label = { Text("صفحة المصحف") }
-                        )
-                        FilterChip(
-                            selected = viewAllPagesMode,
-                            onClick = { viewAllPagesMode = true },
-                            label = { Text("عرض كل الصفحات") }
-                        )
-                        FilterChip(
-                            selected = mushafSepia,
-                            onClick = { mushafSepia = !mushafSepia },
-                            label = { Text(if (mushafSepia) "ورق المصحف" else "خلفية قياسية") }
-                        )
-                        FilterChip(
-                            selected = false,
-                            onClick = onOpenPageSkins,
-                            label = { Text("أغلفة الصفحات") }
-                        )
-                    }
-                }
-            }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    MushafOrnamentOverlay(
+                        skin = activePageSkin,
+                        isDarkTheme = settings.isDarkTheme,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        insetDp = 7f,
+                        cornerSizeDp = 24f
+                    )
 
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "اضغط على أي آية داخل الصفحة لعرض التفسير الميسر المعتمد وحفظها.",
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
-            }
-
-            if (mushafPages.size > 1 && !viewAllPagesMode) {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    mushafPages.forEachIndexed { idx, pg ->
-                        FilterChip(
-                            selected = idx == safePageIndex,
-                            onClick = {
-                                activePageIndex = idx
-                                selectedAyahForTafsir = null
-                            },
-                            label = { Text("صفحة ${pg.pageNumber}") }
-                        )
-                    }
-                }
-            }
-
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(visiblePages, key = { it.pageNumber }) { pageGroup ->
-                    val startsAtBeginning = pageGroup.ayahs.firstOrNull()?.n == 1
-                    val pageBg = if (mushafSepia) {
-                        if (settings.isDarkTheme) activePageSkin.mushafPaperDark else activePageSkin.mushafPaperLight
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    }
-                    val pageTextColor = if (mushafSepia) {
-                        if (settings.isDarkTheme) Color(0xFFF2E6CC) else Color(0xFF1F170B)
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    }
-                    val accentGold = if (settings.isDarkTheme) activePageSkin.accentDark else activePageSkin.accentLight
-                    val pageBorder = if (settings.isDarkTheme) activePageSkin.borderDark else activePageSkin.borderLight
-                    val highlightBg = if (settings.isDarkTheme) {
-                        Color(0xFFC9A23F).copy(alpha = 0.28f)
-                    } else {
-                        Color(0xFFE2BE62).copy(alpha = 0.38f)
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = pageBg,
-                        border = BorderStroke(1.6.dp, pageBorder.copy(alpha = 0.7f)),
-                        shadowElevation = 2.dp,
-                        modifier = Modifier.fillMaxWidth()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 22.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(
-                            modifier = Modifier.padding(18.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
@@ -433,42 +465,61 @@ fun QuranScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "الجزء ${toArabicDigits(pageGroup.juzNumber)}",
+                                    text = "الجزء ${toArabicDigits(slide.juzNumber)}",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = accentGold
                                 )
                                 Text(
-                                    text = surah.name,
+                                    text = slideSurah.name,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontFamily = QuranicFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     color = accentGold
                                 )
                                 Text(
-                                    text = "صفحة ${toArabicDigits(pageGroup.pageNumber)}",
+                                    text = "صفحة ${toArabicDigits(slide.pageNumber)}",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = accentGold
                                 )
                             }
 
-                            HorizontalDivider(color = SoftGold.copy(alpha = 0.3f))
+                            HorizontalDivider(color = pageBorder.copy(alpha = 0.35f))
 
-                            if (startsAtBeginning && surah.number != 1 && surah.number != 9) {
-                                Text(
-                                    text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontFamily = QuranicFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    color = MaterialTheme.colorScheme.primary,
+                            if (slide.startsSurah) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = accentGold.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, pageBorder.copy(alpha = 0.5f)),
                                     modifier = Modifier.fillMaxWidth()
-                                )
+                                ) {
+                                    Text(
+                                        text = slideSurah.name,
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontFamily = QuranicFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        color = accentGold
+                                    )
+                                }
+
+                                if (slideSurah.number != 1 && slideSurah.number != 9) {
+                                    Text(
+                                        text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontFamily = QuranicFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
                             }
 
                             val annotatedPage = remember(
-                                pageGroup,
+                                slide,
                                 selectedAyahForTafsir,
                                 bookmarks,
                                 pageTextColor,
@@ -476,9 +527,9 @@ fun QuranScreen(
                                 highlightBg
                             ) {
                                 buildAnnotatedString {
-                                    pageGroup.ayahs.forEachIndexed { i, ayah ->
-                                        val isSelected = selectedAyahForTafsir?.g == ayah.g
-                                        val isBookmarked = bookmarks.any { it.id == "${surah.number}:${ayah.n}" }
+                                    slide.ayahs.forEachIndexed { i, ayah ->
+                                        val isSelected = selectedAyahForTafsir?.second?.g == ayah.g
+                                        val isBookmarked = bookmarks.any { it.id == "${slideSurah.number}:${ayah.n}" }
                                         val spanBg = when {
                                             isSelected -> highlightBg
                                             isBookmarked -> accentGold.copy(alpha = 0.14f)
@@ -492,7 +543,7 @@ fun QuranScreen(
                                                     background = spanBg
                                                 )
                                             ),
-                                            linkInteractionListener = { handleSelectAyah(ayah) }
+                                            linkInteractionListener = { handleSelectAyah(slideSurah, ayah) }
                                         )
                                         withLink(link) {
                                             append(ayah.t)
@@ -506,7 +557,7 @@ fun QuranScreen(
                                                 append("﴿${toArabicDigits(ayah.n)}﴾")
                                             }
                                         }
-                                        if (i < pageGroup.ayahs.lastIndex) {
+                                        if (i < slide.ayahs.lastIndex) {
                                             append(" ")
                                         }
                                     }
@@ -518,59 +569,314 @@ fun QuranScreen(
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontFamily = QuranicFontFamily,
                                     fontSize = (22 * settings.arabicFontScale).sp,
-                                    lineHeight = (40 * settings.arabicFontScale).sp,
+                                    lineHeight = (41 * settings.arabicFontScale).sp,
                                     textAlign = TextAlign.Justify,
                                     color = pageTextColor
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             )
+                        }
 
-                            HorizontalDivider(color = SoftGold.copy(alpha = 0.3f))
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            HorizontalDivider(color = pageBorder.copy(alpha = 0.3f))
                             Text(
-                                text = "— ${toArabicDigits(pageGroup.pageNumber)} —",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "— ${toArabicDigits(slide.pageNumber)} · اسحب يميناً ويساراً للتقليب —",
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = accentGold,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
+                                color = accentGold.copy(alpha = 0.85f),
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
                 }
-                item { Spacer(modifier = Modifier.height(8.dp)) }
             }
 
-            if (mushafPages.size > 1 && !viewAllPagesMode) {
-                NoorSurfaceCard(contentPadding = 10.dp) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedButton(
-                            enabled = safePageIndex > 0,
-                            onClick = {
-                                activePageIndex = (safePageIndex - 1).coerceAtLeast(0)
-                                selectedAyahForTafsir = null
+            // Top Edge Swipe-Down Catcher to Reveal Top Icons (2s auto-hide)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .height(54.dp)
+                    .zIndex(2f)
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures { _, dragAmount ->
+                            if (dragAmount > 10f) {
+                                revealTopBar()
                             }
-                        ) {
-                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text("السابقة")
                         }
-                        Text(
-                            text = "صفحة ${mushafPages[safePageIndex].pageNumber} (${safePageIndex + 1}/${mushafPages.size})",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Button(
-                            enabled = safePageIndex < mushafPages.lastIndex,
-                            onClick = {
-                                activePageIndex = (safePageIndex + 1).coerceAtMost(mushafPages.lastIndex)
-                                selectedAyahForTafsir = null
+                    },
+                contentAlignment = Alignment.TopCenter
+            ) {
+                if (!topBarVisible) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .width(46.dp)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(accentGold.copy(alpha = 0.38f))
+                            .clickable { revealTopBar() }
+                    )
+                }
+            }
+
+            // Bottom Edge Swipe-Up Catcher to Reveal Bottom Navigation Icons (2s auto-hide)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .height(54.dp)
+                    .zIndex(2f)
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures { _, dragAmount ->
+                            if (dragAmount < -10f) {
+                                revealBottomBar()
                             }
+                        }
+                    },
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                if (!bottomBarVisible) {
+                    Box(
+                        modifier = Modifier
+                            .padding(bottom = 6.dp)
+                            .width(46.dp)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(accentGold.copy(alpha = 0.38f))
+                            .clickable { revealBottomBar() }
+                    )
+                }
+            }
+
+            // Auto-Hiding Top Toolbar (reveals on downward swipe from top, fades after 2 seconds)
+            AnimatedVisibility(
+                visible = topBarVisible,
+                enter = slideInVertically { -it } + fadeIn(),
+                exit = slideOutVertically { -it } + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .zIndex(5f)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, pageBorder.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("التالية")
-                            Icon(Icons.Rounded.ChevronLeft, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                IconButton(onClick = {
+                                    isReadingMode = false
+                                    selectedAyahForTafsir = null
+                                }) {
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع لقائمة السور")
+                                }
+                                Column {
+                                    Text(
+                                        text = currentSurah.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "صفحة ${toArabicDigits(currentSlide.pageNumber)} · الجزء ${toArabicDigits(currentSlide.juzNumber)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (availability != AudioAvailability.MISSING) {
+                                    IconButton(onClick = {
+                                        revealTopBar()
+                                        viewModel.playAudio(AudioCategory.QURAN, surahAudioFile, currentSurah.name)
+                                    }) {
+                                        Icon(
+                                            Icons.Rounded.PlayArrow,
+                                            contentDescription = "تلاوة السورة",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = {
+                                    revealTopBar()
+                                    mushafSepia = !mushafSepia
+                                }) {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.MenuBook,
+                                        contentDescription = "لون الورق",
+                                        tint = if (mushafSepia) SoftGold else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    isReadingMode = false
+                                    onOpenPageSkins()
+                                }) {
+                                    Icon(
+                                        Icons.Rounded.Palette,
+                                        contentDescription = "أغلفة الصفحات",
+                                        tint = SoftGold
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    isReadingMode = false
+                                    onOpenStore()
+                                }) {
+                                    Icon(
+                                        Icons.Rounded.Storefront,
+                                        contentDescription = "المتجر",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    revealTopBar()
+                                    viewModel.toggleDarkTheme()
+                                }) {
+                                    Icon(
+                                        imageVector = if (settings.isDarkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                                        contentDescription = "الوضع النهاري أو الليلي",
+                                        tint = if (settings.isDarkTheme) SoftGoldBright else SoftGold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Auto-Hiding Bottom Navigation Bar (reveals on upward swipe from bottom, fades after 2 seconds)
+            AnimatedVisibility(
+                visible = bottomBarVisible,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .zIndex(5f)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                    shadowElevation = 8.dp,
+                    border = BorderStroke(1.dp, pageBorder.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                enabled = pagerState.currentPage > 0,
+                                onClick = {
+                                    revealBottomBar()
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text("السابقة", style = MaterialTheme.typography.labelSmall)
+                            }
+
+                            Text(
+                                text = "صفحة ${toArabicDigits(currentSlide.pageNumber)} (${pagerState.currentPage + 1}/${allMushafSlides.size})",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Button(
+                                enabled = pagerState.currentPage < allMushafSlides.lastIndex,
+                                onClick = {
+                                    revealBottomBar()
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(
+                                            (pagerState.currentPage + 1).coerceAtMost(allMushafSlides.lastIndex)
+                                        )
+                                    }
+                                }
+                            ) {
+                                Text("التالية", style = MaterialTheme.typography.labelSmall)
+                                Icon(Icons.Rounded.ChevronLeft, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            NoorTab.entries.forEach { tab ->
+                                val isActive = tab == NoorTab.QURAN
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            if (tab == NoorTab.QURAN) {
+                                                isReadingMode = false
+                                                selectedAyahForTafsir = null
+                                            } else {
+                                                isReadingMode = false
+                                                onSelectAppTab(tab)
+                                            }
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = tab.labelAr,
+                                        tint = if (isActive) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = tab.labelAr,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isActive) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
                 }

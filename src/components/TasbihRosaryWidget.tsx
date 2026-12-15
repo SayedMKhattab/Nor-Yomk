@@ -24,65 +24,105 @@ function triggerBeadHaptic() {
 
 export const TasbihSkinPreview: React.FC<{ skin: TasbihSkinDefinition; size?: number }> = ({
   skin,
-  size = 86,
+  size = 88,
 }) => {
   const gradId = `preview_${skin.id}`;
   const activeGradId = `preview_act_${skin.id}`;
+  const imamGradId = `preview_imam_${skin.id}`;
+  const shadowId = `preview_shadow_${skin.id}`;
   const beads = Array.from({ length: 11 }, (_, idx) => {
-    const angle = ((idx - 5) / 10) * Math.PI * 1.15 - Math.PI / 2;
-    const cx = 50 + 34 * Math.cos(angle);
-    const cy = 54 + 34 * Math.sin(angle);
-    return { cx, cy, active: idx < 5 };
+    const angle = ((idx - 5) / 10) * Math.PI * 1.38 + Math.PI / 2;
+    const cx = 50 + 32 * Math.cos(angle);
+    const cy = 56 + 32 * Math.sin(angle);
+    const isDiv = idx === 3 || idx === 7;
+    return { cx, cy, active: idx <= 4, isDiv };
   });
 
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 100 100"
-      className="shrink-0"
-      aria-hidden="true"
+    <div
+      className="flex shrink-0 items-center justify-center rounded-2xl border p-1 shadow-inner"
+      style={{
+        width: size,
+        height: size,
+        backgroundColor: skin.medallionBg,
+        borderColor: `${skin.dividerColor}88`,
+      }}
     >
-      <defs>
-        <radialGradient id={gradId} cx="35%" cy="30%" r="70%">
-          <stop offset="0%" stopColor={skin.beadLight} />
-          <stop offset="55%" stopColor={skin.beadBase} />
-          <stop offset="100%" stopColor={skin.beadDark} />
-        </radialGradient>
-        <radialGradient id={activeGradId} cx="35%" cy="30%" r="70%">
-          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.85" />
-          <stop offset="40%" stopColor={skin.beadActive} />
-          <stop offset="100%" stopColor={skin.beadDark} />
-        </radialGradient>
-      </defs>
+      <svg width={size - 10} height={size - 10} viewBox="0 0 100 100" aria-hidden="true">
+        <defs>
+          <radialGradient id={gradId} cx="30%" cy="26%" r="72%">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.88" />
+            <stop offset="22%" stopColor={skin.beadLight} />
+            <stop offset="62%" stopColor={skin.beadBase} />
+            <stop offset="100%" stopColor={skin.beadDark} />
+          </radialGradient>
+          <radialGradient id={activeGradId} cx="30%" cy="26%" r="72%">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+            <stop offset="35%" stopColor={skin.beadActive} />
+            <stop offset="100%" stopColor={skin.beadDark} />
+          </radialGradient>
+          <radialGradient id={imamGradId} cx="32%" cy="24%" r="76%">
+            <stop offset="0%" stopColor="#FFF8DE" stopOpacity="0.9" />
+            <stop offset="45%" stopColor={skin.imamColor} />
+            <stop offset="100%" stopColor={skin.beadDark} />
+          </radialGradient>
+          <filter id={shadowId} x="-25%" y="-25%" width="150%" height="150%">
+            <feDropShadow dx="0.8" dy="1.4" stdDeviation="1.1" floodOpacity="0.32" />
+          </filter>
+        </defs>
 
-      <circle
-        cx="50"
-        cy="54"
-        r="34"
-        fill="none"
-        stroke={skin.cordColor}
-        strokeWidth="2"
-        strokeOpacity="0.55"
-      />
-
-      {/* Tassel */}
-      <line x1="50" y1="6" x2="50" y2="17" stroke={skin.tasselColor} strokeWidth="2.5" strokeLinecap="round" />
-      <path d="M44 10 L50 18 L56 10 Z" fill={skin.tasselColor} opacity="0.85" />
-      <circle cx="50" cy="20" r="5.5" fill={skin.imamColor} stroke={skin.dividerColor} strokeWidth="1.2" />
-
-      {beads.map((b, idx) => (
         <circle
-          key={idx}
-          cx={b.cx}
-          cy={b.cy}
-          r={b.active ? 5.6 : 4.8}
-          fill={b.active ? `url(#${activeGradId})` : `url(#${gradId})`}
-          stroke={b.active ? skin.dividerColor : 'rgba(0,0,0,0.18)'}
-          strokeWidth="0.7"
+          cx="50"
+          cy="56"
+          r="32"
+          fill="none"
+          stroke={skin.cordColor}
+          strokeWidth="2.2"
+          strokeOpacity="0.6"
         />
-      ))}
-    </svg>
+
+        {/* Multi-strand Silk Tassel */}
+        <g>
+          <line x1="46" y1="6" x2="49" y2="18" stroke={skin.tasselColor} strokeWidth="1.5" strokeLinecap="round" opacity="0.78" />
+          <line x1="50" y1="4" x2="50" y2="18" stroke={skin.tasselColor} strokeWidth="2.6" strokeLinecap="round" />
+          <line x1="54" y1="6" x2="51" y2="18" stroke={skin.tasselColor} strokeWidth="1.5" strokeLinecap="round" opacity="0.78" />
+          <circle cx="50" cy="18" r="2.6" fill={skin.dividerColor} />
+          <ellipse
+            cx="50"
+            cy="24.5"
+            rx="5.2"
+            ry="6.8"
+            fill={`url(#${imamGradId})`}
+            stroke={skin.dividerColor}
+            strokeWidth="1.2"
+            filter={`url(#${shadowId})`}
+          />
+        </g>
+
+        {beads.map((b, idx) => {
+          const r = b.isDiv ? 6.1 : b.active ? 5.6 : 5.0;
+          return (
+            <g key={idx} filter={`url(#${shadowId})`}>
+              <circle
+                cx={b.cx}
+                cy={b.cy}
+                r={r}
+                fill={b.active ? `url(#${activeGradId})` : `url(#${gradId})`}
+                stroke={b.isDiv || b.active ? skin.dividerColor : 'rgba(0,0,0,0.2)'}
+                strokeWidth={b.isDiv ? 1.2 : 0.7}
+              />
+              <circle
+                cx={b.cx - r * 0.32}
+                cy={b.cy - r * 0.32}
+                r={r * 0.22}
+                fill="#FFFFFF"
+                fillOpacity="0.75"
+              />
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
 };
 
@@ -116,6 +156,7 @@ export const TasbihRosaryWidget: React.FC<TasbihRosaryWidgetProps> = ({
   const beadGradId = `tasbih_bead_${skin.id}`;
   const activeGradId = `tasbih_active_${skin.id}`;
   const imamGradId = `tasbih_imam_${skin.id}`;
+  const beadShadowId = `tasbih_shadow_${skin.id}`;
 
   const beads = useMemo(() => {
     const totalBeads = 33;
@@ -123,7 +164,6 @@ export const TasbihRosaryWidget: React.FC<TasbihRosaryWidgetProps> = ({
     const cyCenter = 160;
     const radius = 112;
     return Array.from({ length: totalBeads }, (_, i) => {
-      // Leave slight gap at very top (-90 deg) for the Imam bead & tassel
       const span = Math.PI * 1.84;
       const startAngle = -Math.PI / 2 + Math.PI * 0.08;
       const angle = startAngle + (i / (totalBeads - 1)) * span;
@@ -135,6 +175,15 @@ export const TasbihRosaryWidget: React.FC<TasbihRosaryWidgetProps> = ({
       return { x, y, isDivider, isActive, isLatest, idx: i };
     });
   }, [activeRingBeads]);
+
+  const bezelDots = useMemo(
+    () =>
+      Array.from({ length: 12 }, (_, p) => {
+        const a = (p * Math.PI) / 6;
+        return { x: 150 + 70 * Math.cos(a), y: 160 + 70 * Math.sin(a) };
+      }),
+    []
+  );
 
   const outerRadius = 128;
   const outerCircumference = 2 * Math.PI * outerRadius;
@@ -158,7 +207,6 @@ export const TasbihRosaryWidget: React.FC<TasbihRosaryWidgetProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* 33 / 99 Mode Switcher */}
           <div className="inline-flex rounded-xl border border-[#D8CEB8] bg-[#F3EDE0] p-1 dark:border-[#234136] dark:bg-[#0D211A]">
             <button
               type="button"
@@ -217,7 +265,7 @@ export const TasbihRosaryWidget: React.FC<TasbihRosaryWidgetProps> = ({
       </div>
 
       <div className="mt-5 grid items-center gap-6 lg:grid-cols-[minmax(280px,330px)_1fr]">
-        {/* Interactive Bead Rosary Canvas */}
+        {/* Interactive 3D Bead Rosary Canvas */}
         <div className="flex flex-col items-center">
           <button
             type="button"
@@ -227,26 +275,30 @@ export const TasbihRosaryWidget: React.FC<TasbihRosaryWidgetProps> = ({
               pulseBead ? 'scale-[0.985]' : 'active:scale-[0.97]'
             }`}
           >
-            <svg width="290" height="300" viewBox="0 0 300 300" className="max-w-full">
+            <svg width="294" height="304" viewBox="0 0 300 300" className="max-w-full">
               <defs>
-                <radialGradient id={beadGradId} cx="32%" cy="28%" r="72%">
-                  <stop offset="0%" stopColor={skin.beadLight} />
-                  <stop offset="55%" stopColor={skin.beadBase} />
+                <radialGradient id={beadGradId} cx="30%" cy="26%" r="74%">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.86" />
+                  <stop offset="22%" stopColor={skin.beadLight} />
+                  <stop offset="62%" stopColor={skin.beadBase} />
                   <stop offset="100%" stopColor={skin.beadDark} />
                 </radialGradient>
-                <radialGradient id={activeGradId} cx="32%" cy="28%" r="72%">
-                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.9" />
-                  <stop offset="42%" stopColor={skin.beadActive} />
+                <radialGradient id={activeGradId} cx="30%" cy="26%" r="74%">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+                  <stop offset="38%" stopColor={skin.beadActive} />
                   <stop offset="100%" stopColor={skin.beadDark} />
                 </radialGradient>
                 <radialGradient id={imamGradId} cx="35%" cy="25%" r="75%">
-                  <stop offset="0%" stopColor="#FFF4CC" stopOpacity="0.85" />
+                  <stop offset="0%" stopColor="#FFF8DE" stopOpacity="0.92" />
                   <stop offset="45%" stopColor={skin.imamColor} />
                   <stop offset="100%" stopColor={skin.beadDark} />
                 </radialGradient>
+                <filter id={beadShadowId} x="-30%" y="-30%" width="160%" height="160%">
+                  <feDropShadow dx="1" dy="2" stdDeviation="1.4" floodOpacity="0.32" />
+                </filter>
               </defs>
 
-              {/* Outer 99/33 Progress Arc */}
+              {/* Outer Progress Arc */}
               <circle
                 cx="150"
                 cy="160"
@@ -254,7 +306,7 @@ export const TasbihRosaryWidget: React.FC<TasbihRosaryWidgetProps> = ({
                 fill="none"
                 stroke={skin.cordColor}
                 strokeOpacity="0.18"
-                strokeWidth="4"
+                strokeWidth="4.5"
               />
               <circle
                 cx="150"
@@ -277,41 +329,34 @@ export const TasbihRosaryWidget: React.FC<TasbihRosaryWidgetProps> = ({
                 r="112"
                 fill="none"
                 stroke={skin.cordColor}
-                strokeWidth="2.5"
-                strokeOpacity="0.7"
+                strokeWidth="2.6"
+                strokeOpacity="0.72"
               />
 
-              {/* Braided Tassel & Imam Bead at Top */}
+              {/* Multi-strand Silk Tassel & Sculpted Imam Bead */}
               <g>
-                <path
-                  d="M142 6 L150 26 L158 6 Z"
-                  fill={skin.tasselColor}
-                  opacity="0.9"
-                />
-                <line
-                  x1="150"
-                  y1="4"
-                  x2="150"
-                  y2="34"
-                  stroke={skin.tasselColor}
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                />
+                <line x1="143" y1="6" x2="148" y2="27" stroke={skin.tasselColor} strokeWidth="2" strokeLinecap="round" opacity="0.75" />
+                <line x1="146" y1="4" x2="149" y2="27" stroke={skin.tasselColor} strokeWidth="2.2" strokeLinecap="round" opacity="0.88" />
+                <line x1="150" y1="3" x2="150" y2="33" stroke={skin.tasselColor} strokeWidth="3.5" strokeLinecap="round" />
+                <line x1="154" y1="4" x2="151" y2="27" stroke={skin.tasselColor} strokeWidth="2.2" strokeLinecap="round" opacity="0.88" />
+                <line x1="157" y1="6" x2="152" y2="27" stroke={skin.tasselColor} strokeWidth="2" strokeLinecap="round" opacity="0.75" />
+                <circle cx="150" cy="30" r="3.6" fill={skin.dividerColor} />
                 <ellipse
                   cx="150"
-                  cy="43"
-                  rx="8"
-                  ry="11"
+                  cy="42"
+                  rx="8.5"
+                  ry="11.5"
                   fill={`url(#${imamGradId})`}
                   stroke={skin.dividerColor}
-                  strokeWidth="1.5"
+                  strokeWidth="1.8"
+                  filter={`url(#${beadShadowId})`}
                 />
-                <circle cx="150" cy="32" r="3" fill={skin.dividerColor} />
+                <circle cx="147" cy="37" r="2.2" fill="#FFFFFF" fillOpacity="0.72" />
               </g>
 
-              {/* 33 Sculpted Beads */}
+              {/* 33 3D Gemstone Beads */}
               {beads.map((b) => {
-                const baseR = b.isDivider ? 9.5 : 7.8;
+                const baseR = b.isDivider ? 9.6 : 7.9;
                 const r = b.isLatest ? baseR + 1.8 : b.isActive ? baseR + 0.5 : baseR;
                 return (
                   <g key={b.idx}>
@@ -319,9 +364,9 @@ export const TasbihRosaryWidget: React.FC<TasbihRosaryWidgetProps> = ({
                       <circle
                         cx={b.x}
                         cy={b.y}
-                        r={r + 4}
+                        r={r + 4.5}
                         fill={skin.beadActive}
-                        fillOpacity="0.25"
+                        fillOpacity="0.28"
                       />
                     )}
                     <circle
@@ -330,29 +375,50 @@ export const TasbihRosaryWidget: React.FC<TasbihRosaryWidgetProps> = ({
                       r={r}
                       fill={b.isActive ? `url(#${activeGradId})` : `url(#${beadGradId})`}
                       stroke={b.isDivider || b.isActive ? skin.dividerColor : 'rgba(0,0,0,0.22)'}
-                      strokeWidth={b.isDivider ? 1.5 : 0.9}
+                      strokeWidth={b.isDivider ? 1.8 : 0.9}
+                      filter={`url(#${beadShadowId})`}
+                    />
+                    <circle
+                      cx={b.x - r * 0.32}
+                      cy={b.y - r * 0.32}
+                      r={r * 0.22}
+                      fill="#FFFFFF"
+                      fillOpacity="0.78"
                     />
                   </g>
                 );
               })}
 
+              {/* 12-Point Scalloped Medallion Bezel */}
+              {bezelDots.map((d, i) => (
+                <circle
+                  key={i}
+                  cx={d.x}
+                  cy={d.y}
+                  r="3.2"
+                  fill={skin.dividerColor}
+                  fillOpacity="0.75"
+                />
+              ))}
+
               {/* Center Interactive Medallion */}
               <circle
                 cx="150"
                 cy="160"
-                r="66"
+                r="65"
                 fill={skin.medallionBg}
                 stroke={skin.dividerColor}
-                strokeWidth="2.5"
+                strokeWidth="2.8"
+                filter={`url(#${beadShadowId})`}
               />
               <circle
                 cx="150"
                 cy="160"
-                r="60"
+                r="59"
                 fill="none"
                 stroke={skin.ringAccent}
-                strokeOpacity="0.25"
-                strokeWidth="1"
+                strokeOpacity="0.28"
+                strokeWidth="1.2"
                 strokeDasharray="3 3"
               />
 
@@ -408,7 +474,6 @@ export const TasbihRosaryWidget: React.FC<TasbihRosaryWidgetProps> = ({
             </p>
           </div>
 
-          {/* Completed Rounds Counters (Clear 99 & 33 completion counts) */}
           <div className="grid grid-cols-3 gap-2.5 text-center">
             <div className="rounded-xl border border-[#C9A23F]/45 bg-[#FBF6E8] p-3 dark:border-[#3E300B] dark:bg-[#18261D]">
               <p className="text-[11px] font-semibold text-[#7D5E12] dark:text-[#E2BE62]">
@@ -458,7 +523,6 @@ export const TasbihRosaryWidget: React.FC<TasbihRosaryWidgetProps> = ({
             </button>
           </div>
 
-          {/* Quick Owned Skins Bar */}
           {ownedSkins.length > 0 && (
             <div className="space-y-1.5 pt-1">
               <div className="flex items-center justify-between text-xs">
@@ -470,7 +534,7 @@ export const TasbihRosaryWidget: React.FC<TasbihRosaryWidgetProps> = ({
                   onClick={onOpenSkinsStore}
                   className="font-bold text-[#135E46] hover:underline dark:text-[#34B288]"
                 >
-                  عرض كل الأسكنات
+                  عرض كل الأسكنات في المتجر
                 </button>
               </div>
               <div className="flex gap-2 overflow-x-auto pb-1">

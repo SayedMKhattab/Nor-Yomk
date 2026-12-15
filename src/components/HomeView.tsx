@@ -575,12 +575,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </article>
 
       {/* 7. Remaining Home Widgets Arranged Consistently */}
-      {/* Daily Missions & Audio Store Banner */}
+      {/* Daily Missions & Standalone Store Banner */}
       <section className="noor-card flex flex-wrap items-center justify-between gap-4 border-[#C9A23F]/40 p-6">
         <div className="flex items-start gap-3">
           <Trophy className="mt-0.5 h-6 w-6 shrink-0 text-[#C9A23F]" />
           <div>
-            <h2 className="text-base font-bold">مهماتي اليومية ومتجر الأصوات</h2>
+            <h2 className="text-base font-bold">مهماتي اليومية والمتجر</h2>
             <p className="mt-1 text-sm text-[#556960] dark:text-[#A9BEB4]">
               أنجزت اليوم <span className="tabular-nums font-bold">{completedMissionsCount}</span> من{' '}
               <span className="tabular-nums">{DAILY_MISSIONS.length}</span> مهام · رصيدك:{' '}
@@ -591,13 +591,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigate('missions')}
-          className="min-h-[44px] rounded-xl bg-[#0B3D2E] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#135E46] dark:bg-[#34B288] dark:text-[#06231A]"
-        >
-          متابعة المهام والمتجر
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onNavigate('missions')}
+            className="min-h-[44px] rounded-xl bg-[#0B3D2E] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#135E46] dark:bg-[#34B288] dark:text-[#06231A]"
+          >
+            فتح المهام
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('store')}
+            className="min-h-[44px] rounded-xl border border-[#C9A23F] px-5 py-2 text-sm font-semibold text-[#0B3D2E] transition-colors hover:bg-[#F3EDE0] dark:text-[#E2BE62] dark:hover:bg-[#19332A]"
+          >
+            فتح المتجر
+          </button>
+        </div>
       </section>
 
       {/* Daily Hadith Card */}

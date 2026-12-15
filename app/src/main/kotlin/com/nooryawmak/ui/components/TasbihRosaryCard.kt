@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -52,48 +53,168 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+private fun DrawScope.drawGemBead(
+    center: Offset,
+    radius: Float,
+    baseColor: Color,
+    lightColor: Color,
+    darkColor: Color,
+    dividerColor: Color,
+    isDivider: Boolean,
+    isHighlighted: Boolean,
+    skinId: String
+) {
+    // Soft shadow beneath bead
+    drawCircle(
+        color = Color.Black.copy(alpha = 0.22f),
+        radius = radius * 1.05f,
+        center = Offset(center.x + radius * 0.14f, center.y + radius * 0.22f)
+    )
+
+    if (isHighlighted) {
+        drawCircle(
+            color = lightColor.copy(alpha = 0.28f),
+            radius = radius * 1.48f,
+            center = center
+        )
+    }
+
+    // 3D spherical radial gradient
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.82f),
+                lightColor,
+                baseColor,
+                darkColor
+            ),
+            center = Offset(center.x - radius * 0.34f, center.y - radius * 0.34f),
+            radius = radius * 1.5f
+        ),
+        radius = radius,
+        center = center
+    )
+
+    // Subtle material texture details (gold flecks / wood grain / pearl sheen)
+    when {
+        skinId.contains("wood") || skinId.contains("sandalwood") -> {
+            drawArc(
+                color = darkColor.copy(alpha = 0.35f),
+                startAngle = 15f,
+                sweepAngle = 120f,
+                useCenter = false,
+                topLeft = Offset(center.x - radius * 0.65f, center.y - radius * 0.45f),
+                size = Size(radius * 1.3f, radius * 0.9f),
+                style = Stroke(width = (radius * 0.14f).coerceAtLeast(1f))
+            )
+        }
+        skinId.contains("lapis") || skinId.contains("kiswa") || skinId.contains("obsidian") -> {
+            drawCircle(
+                color = dividerColor.copy(alpha = 0.72f),
+                radius = radius * 0.14f,
+                center = Offset(center.x + radius * 0.28f, center.y + radius * 0.18f)
+            )
+        }
+    }
+
+    // Metallic spacer collar ring on divider beads
+    if (isDivider) {
+        drawCircle(
+            color = dividerColor.copy(alpha = 0.92f),
+            radius = radius,
+            center = center,
+            style = Stroke(width = (radius * 0.22f).coerceAtLeast(1.4f))
+        )
+    }
+
+    // Specular glossy hotspot
+    drawCircle(
+        color = Color.White.copy(alpha = 0.78f),
+        radius = radius * 0.24f,
+        center = Offset(center.x - radius * 0.32f, center.y - radius * 0.32f)
+    )
+}
+
 @Composable
 fun TasbihSkinPreviewCanvas(
     skin: TasbihSkinDefinition,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val radius = size.minDimension * 0.36f
-        drawCircle(
-            color = skin.cordColor.copy(alpha = 0.7f),
-            radius = radius,
-            center = Offset(cx, cy),
-            style = Stroke(width = size.minDimension * 0.025f)
-        )
-        val count = 11
-        val beadR = size.minDimension * 0.09f
-        for (i in 0 until count) {
-            val angle = -PI / 2.0 + (2.0 * PI * i) / count
-            val bx = cx + (radius * cos(angle)).toFloat()
-            val by = cy + (radius * sin(angle)).toFloat()
-            val isImam = i == 0
-            val r = if (isImam) beadR * 1.28f else beadR
-            val base = if (isImam) skin.imamColor else if (i % 4 == 0) skin.dividerColor else skin.beadBase
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = skin.medallionBg,
+        border = BorderStroke(1.2.dp, skin.dividerColor.copy(alpha = 0.5f))
+    ) {
+        Canvas(modifier = Modifier.padding(6.dp)) {
+            val cx = size.width / 2f
+            val cy = size.height * 0.56f
+            val radius = size.minDimension * 0.35f
+
+            // Ambient tint behind beads
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(skin.beadLight.copy(alpha = 0.9f), base, skin.beadDark),
-                    center = Offset(bx - r * 0.3f, by - r * 0.3f),
-                    radius = r * 1.35f
+                    colors = listOf(skin.beadActive.copy(alpha = 0.16f), Color.Transparent),
+                    center = Offset(cx, cy),
+                    radius = radius * 1.45f
                 ),
-                radius = r,
-                center = Offset(bx, by)
+                radius = radius * 1.45f,
+                center = Offset(cx, cy)
             )
+
+            // Braided cord circle
+            drawCircle(
+                color = skin.cordColor.copy(alpha = 0.75f),
+                radius = radius,
+                center = Offset(cx, cy),
+                style = Stroke(width = size.minDimension * 0.028f)
+            )
+
+            // Multi-strand top silk tassel & elongated Imam bead
+            val topY = cy - radius
+            val imamCenterY = topY - size.minDimension * 0.08f
+            for (strand in -2..2) {
+                drawLine(
+                    color = skin.tasselColor.copy(alpha = if (strand == 0) 1f else 0.75f),
+                    start = Offset(cx + strand * 1.1f, imamCenterY - size.minDimension * 0.06f),
+                    end = Offset(cx + strand * 2.4f, size.minDimension * 0.04f),
+                    strokeWidth = size.minDimension * 0.022f,
+                    cap = StrokeCap.Round
+                )
+            }
+            drawGemBead(
+                center = Offset(cx, imamCenterY),
+                radius = size.minDimension * 0.088f,
+                baseColor = skin.imamColor,
+                lightColor = skin.beadLight,
+                darkColor = skin.beadDark,
+                dividerColor = skin.dividerColor,
+                isDivider = true,
+                isHighlighted = false,
+                skinId = skin.id
+            )
+
+            val count = 12
+            val beadR = size.minDimension * 0.084f
+            for (i in 1 until count) {
+                val angle = -PI / 2.0 + (2.0 * PI * i) / count
+                val bx = cx + (radius * cos(angle)).toFloat()
+                val by = cy + (radius * sin(angle)).toFloat()
+                val isDiv = i == 4 || i == 8
+                val isActive = i <= 4
+                drawGemBead(
+                    center = Offset(bx, by),
+                    radius = if (isDiv) beadR * 1.15f else beadR,
+                    baseColor = if (isActive) skin.beadActive else if (isDiv) skin.dividerColor else skin.beadBase,
+                    lightColor = skin.beadLight,
+                    darkColor = skin.beadDark,
+                    dividerColor = skin.dividerColor,
+                    isDivider = isDiv,
+                    isHighlighted = i == 4,
+                    skinId = skin.id
+                )
+            }
         }
-        // Small tassel drop from Imam bead at top
-        drawLine(
-            color = skin.tasselColor,
-            start = Offset(cx, cy - radius - beadR),
-            end = Offset(cx, cy - radius - beadR * 2.2f),
-            strokeWidth = size.minDimension * 0.045f,
-            cap = StrokeCap.Round
-        )
     }
 }
 
@@ -127,11 +248,10 @@ fun TasbihRosaryCard(
     }
 
     NoorSurfaceCard(
-        borderColor = skin.dividerColor.copy(alpha = 0.55f),
+        borderColor = skin.dividerColor.copy(alpha = 0.6f),
         contentPadding = 16.dp
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Header + Store Shortcut
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -152,11 +272,10 @@ fun TasbihRosaryCard(
                 OutlinedButton(onClick = onOpenSkinsStore) {
                     Icon(Icons.Rounded.Storefront, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("الأسكنات")
+                    Text("المتجر")
                 }
             }
 
-            // 33 / 99 Mode Toggle Chips
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -175,7 +294,6 @@ fun TasbihRosaryCard(
                 )
             }
 
-            // Phrase selector strip
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -189,7 +307,6 @@ fun TasbihRosaryCard(
                 }
             }
 
-            // Phrase Card
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -217,7 +334,7 @@ fun TasbihRosaryCard(
                 }
             }
 
-            // Interactive Rosary Bead Ring
+            // Interactive 3D Sculpted Rosary Bead Ring
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -226,7 +343,7 @@ fun TasbihRosaryCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(276.dp)
+                        .size(286.dp)
                         .clip(CircleShape)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -234,15 +351,15 @@ fun TasbihRosaryCard(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(modifier = Modifier.size(276.dp)) {
+                    Canvas(modifier = Modifier.size(286.dp)) {
                         val cx = size.width / 2f
-                        val cy = size.height / 2f
-                        val outerArcR = size.minDimension * 0.46f
-                        val ringR = size.minDimension * 0.37f
+                        val cy = size.height * 0.53f
+                        val outerArcR = size.minDimension * 0.44f
+                        val ringR = size.minDimension * 0.36f
 
                         // Outer progress ring track
                         drawArc(
-                            color = skin.cordColor.copy(alpha = 0.25f),
+                            color = skin.cordColor.copy(alpha = 0.22f),
                             startAngle = -90f,
                             sweepAngle = 360f,
                             useCenter = false,
@@ -250,7 +367,6 @@ fun TasbihRosaryCard(
                             size = Size(outerArcR * 2f, outerArcR * 2f),
                             style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
                         )
-                        // Outer progress fill
                         if (cycleProgress > 0f) {
                             drawArc(
                                 color = skin.beadActive,
@@ -263,54 +379,50 @@ fun TasbihRosaryCard(
                             )
                         }
 
-                        // Rosary cord circle
+                        // Rosary double cord
                         drawCircle(
                             color = skin.cordColor.copy(alpha = 0.85f),
                             radius = ringR,
                             center = Offset(cx, cy),
-                            style = Stroke(width = 2.5.dp.toPx())
+                            style = Stroke(width = 2.6.dp.toPx())
                         )
 
-                        // Top Imam bead & braided tassel
-                        val imamY = cy - ringR - 20.dp.toPx()
+                        // Sculpted Imam Bead (Shahid) + Gold Cuff + Layered Silk Tassel
+                        val imamY = cy - ringR - 17.dp.toPx()
                         drawLine(
                             color = skin.cordColor,
                             start = Offset(cx, cy - ringR),
-                            end = Offset(cx, imamY + 6.dp.toPx()),
-                            strokeWidth = 3.dp.toPx()
+                            end = Offset(cx, imamY + 7.dp.toPx()),
+                            strokeWidth = 3.2.dp.toPx()
                         )
-                        drawLine(
-                            color = skin.tasselColor,
-                            start = Offset(cx, imamY - 7.dp.toPx()),
-                            end = Offset(cx, imamY - 19.dp.toPx()),
-                            strokeWidth = 5.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                        drawLine(
-                            color = skin.tasselColor.copy(alpha = 0.78f),
-                            start = Offset(cx - 4.dp.toPx(), imamY - 10.dp.toPx()),
-                            end = Offset(cx - 7.dp.toPx(), imamY - 19.dp.toPx()),
-                            strokeWidth = 2.5.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                        drawLine(
-                            color = skin.tasselColor.copy(alpha = 0.78f),
-                            start = Offset(cx + 4.dp.toPx(), imamY - 10.dp.toPx()),
-                            end = Offset(cx + 7.dp.toPx(), imamY - 19.dp.toPx()),
-                            strokeWidth = 2.5.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
+                        for (s in -3..3) {
+                            drawLine(
+                                color = skin.tasselColor.copy(alpha = if (s == 0) 1f else 0.72f),
+                                start = Offset(cx + s * 1.2.dp.toPx(), imamY - 9.dp.toPx()),
+                                end = Offset(cx + s * 2.6.dp.toPx(), imamY - 23.dp.toPx()),
+                                strokeWidth = (if (s == 0) 3.4f else 2.1f).dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
+                        // Metallic cuff ring above Imam bead
                         drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(skin.beadLight, skin.imamColor, skin.beadDark),
-                                center = Offset(cx - 3.dp.toPx(), imamY - 3.dp.toPx()),
-                                radius = 14.dp.toPx()
-                            ),
-                            radius = 9.dp.toPx(),
-                            center = Offset(cx, imamY)
+                            color = skin.dividerColor,
+                            radius = 4.dp.toPx(),
+                            center = Offset(cx, imamY - 10.dp.toPx())
+                        )
+                        drawGemBead(
+                            center = Offset(cx, imamY),
+                            radius = 10.dp.toPx(),
+                            baseColor = skin.imamColor,
+                            lightColor = skin.beadLight,
+                            darkColor = skin.beadDark,
+                            dividerColor = skin.dividerColor,
+                            isDivider = true,
+                            isHighlighted = false,
+                            skinId = skin.id
                         )
 
-                        // 33 sculpted beads around the circle
+                        // 33 3D Gemstone / Wood Beads
                         val totalBeads = 33
                         for (i in 0 until totalBeads) {
                             val angle = -PI / 2.0 + (2.0 * PI * i) / totalBeads
@@ -320,9 +432,9 @@ fun TasbihRosaryCard(
                             val isCurrentHead = activeBeadIndex > 0 && i == activeBeadIndex - 1
                             val isCounted = i < activeBeadIndex
                             val beadRadius = when {
-                                isCurrentHead -> 9.2.dp.toPx()
-                                isDivider -> 8.0.dp.toPx()
-                                else -> 6.8.dp.toPx()
+                                isCurrentHead -> 9.6.dp.toPx()
+                                isDivider -> 8.4.dp.toPx()
+                                else -> 7.0.dp.toPx()
                             }
                             val baseColor = when {
                                 isCurrentHead -> skin.beadActive
@@ -330,18 +442,27 @@ fun TasbihRosaryCard(
                                 isDivider -> skin.dividerColor
                                 else -> skin.beadBase
                             }
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = if (isCurrentHead) 0.85f else 0.45f),
-                                        baseColor,
-                                        skin.beadDark
-                                    ),
-                                    center = Offset(bx - beadRadius * 0.32f, by - beadRadius * 0.32f),
-                                    radius = beadRadius * 1.45f
-                                ),
+                            drawGemBead(
+                                center = Offset(bx, by),
                                 radius = beadRadius,
-                                center = Offset(bx, by)
+                                baseColor = baseColor,
+                                lightColor = skin.beadLight,
+                                darkColor = skin.beadDark,
+                                dividerColor = skin.dividerColor,
+                                isDivider = isDivider,
+                                isHighlighted = isCurrentHead,
+                                skinId = skin.id
+                            )
+                        }
+
+                        // Decorative 12-petal bezel ring framing center medallion
+                        val bezelR = 65.dp.toPx()
+                        for (p in 0 until 12) {
+                            val a = p * PI / 6.0
+                            drawCircle(
+                                color = skin.dividerColor.copy(alpha = 0.72f),
+                                radius = 3.2.dp.toPx(),
+                                center = Offset(cx + (bezelR * cos(a)).toFloat(), cy + (bezelR * sin(a)).toFloat())
                             )
                         }
                     }
@@ -350,9 +471,11 @@ fun TasbihRosaryCard(
                     Surface(
                         shape = CircleShape,
                         color = skin.medallionBg,
-                        border = BorderStroke(2.5.dp, skin.dividerColor),
-                        shadowElevation = 4.dp,
-                        modifier = Modifier.size(126.dp)
+                        border = BorderStroke(2.6.dp, skin.dividerColor),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .padding(top = 14.dp)
+                            .size(124.dp)
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -381,7 +504,6 @@ fun TasbihRosaryCard(
                 }
             }
 
-            // Round Completion Counters (33 & 99 cycles + Total)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -409,7 +531,6 @@ fun TasbihRosaryCard(
                 )
             }
 
-            // Primary Tap & Reset Controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -437,7 +558,6 @@ fun TasbihRosaryCard(
                 }
             }
 
-            // Quick Switcher for Owned Tasbih Skins
             if (ownedSkins.size > 1) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(

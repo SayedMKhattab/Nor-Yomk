@@ -64,9 +64,9 @@ fun SunnahChallengeCard(
 
     val headline = when (windowInfo.phase) {
         SunnahChallengePhase.PREP_EVE ->
-            "غداً ${windowInfo.targetDayNameAr} بإذن الله تعالى — هل هتقدر تعمل التحدي يا بطل؟"
+            "غداً ${windowInfo.targetDayNameAr} بإذن الله تعالى — هل تستطيع إتمام التحدي؟"
         SunnahChallengePhase.ACTIVE_DAY ->
-            "تحدي البطل اليوم (${windowInfo.targetDayNameAr}) — صيام وذكر وصلاة"
+            "تحدي اليوم (${windowInfo.targetDayNameAr}) — صيام وذكر وصلاة"
         SunnahChallengePhase.UPCOMING_PREVIEW ->
             "التحدي القادم: صيام ${windowInfo.targetDayNameAr} بإذن الله"
     }
@@ -201,7 +201,7 @@ fun SunnahChallengeCard(
                     }
 
                     Text(
-                        text = "شوية ساعات بسيطة تعدّي سريعاً بإذن الله، وأجرها عظيم: «مَن صامَ يوماً في سبيلِ اللَّهِ باعَدَ اللَّهُ وجْهَهُ عنِ النَّارِ سَبعينَ خريفاً». قدها يا بطل!",
+                        text = "شوية ساعات بسيطة تعدّي سريعاً بإذن الله، وأجرها عظيم: «مَن صامَ يوماً في سبيلِ اللَّهِ باعَدَ اللَّهُ وجْهَهُ عنِ النَّارِ سَبعينَ خريفاً».",
                         style = MaterialTheme.typography.bodyMedium,
                         color = IvoryCanvas.copy(alpha = 0.92f)
                     )
@@ -272,7 +272,7 @@ fun SunnahChallengeCard(
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text(
-                            text = "نعم، أقبل التحدي بإذن الله يا بطل!",
+                            text = "أقبل التحدي بإذن الله",
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 6.dp)
                         )
@@ -286,7 +286,7 @@ fun SunnahChallengeCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (allCompleted) "ما شاء الله يا بطل! أتممت تحدي ${windowInfo.targetDayNameAr} كاملاً"
+                            text = if (allCompleted) "ما شاء الله! أتممت تحدي ${windowInfo.targetDayNameAr} كاملاً"
                             else "قبلت التحدي! أنجزت $doneCount من $totalCount خطوات:",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,

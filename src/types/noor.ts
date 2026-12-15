@@ -1,4 +1,4 @@
-export type NoorTab = 'home' | 'adhkar' | 'missions' | 'dua' | 'quran' | 'prayer' | 'settings';
+export type NoorTab = 'home' | 'adhkar' | 'missions' | 'store' | 'dua' | 'quran' | 'prayer' | 'settings';
 
 export type AudioCategory = 'adhan' | 'adhkar' | 'quran' | 'dua';
 

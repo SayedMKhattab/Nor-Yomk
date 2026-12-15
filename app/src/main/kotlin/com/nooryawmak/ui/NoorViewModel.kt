@@ -316,7 +316,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
             missionsStore.updateSunnahChallenge(targetDateIso, targetDayNameAr) {
                 it.copy(accepted = true)
             }
-            _statusMessage.value = "بارك الله فيك يا بطل! تم تفعيل تحدي صيام $targetDayNameAr — نسأل الله لك القبول والإعانة."
+            _statusMessage.value = "بارك الله فيك! تم تفعيل تحدي صيام $targetDayNameAr — نسأل الله لك القبول والإعانة."
         }
     }
 
@@ -329,7 +329,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
                 state.copy(accepted = true, prayersDone = updatedPrayers)
             }
             if (awarded) {
-                _statusMessage.value = "ما شاء الله يا بطل! أتممت تحدي $targetDayNameAr وحصلت على +${SunnahChallengeEvaluator.REWARD_POINTS} نقطة!"
+                _statusMessage.value = "ما شاء الله! أتممت تحدي $targetDayNameAr وحصلت على +${SunnahChallengeEvaluator.REWARD_POINTS} نقطة!"
             }
         }
     }
@@ -340,7 +340,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
                 state.copy(accepted = true, morningEveningAdhkarDone = !state.morningEveningAdhkarDone)
             }
             if (awarded) {
-                _statusMessage.value = "ما شاء الله يا بطل! أتممت تحدي $targetDayNameAr وحصلت على +${SunnahChallengeEvaluator.REWARD_POINTS} نقطة!"
+                _statusMessage.value = "ما شاء الله! أتممت تحدي $targetDayNameAr وحصلت على +${SunnahChallengeEvaluator.REWARD_POINTS} نقطة!"
             }
         }
     }
@@ -351,7 +351,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
                 state.copy(accepted = true, postPrayerAdhkarDone = !state.postPrayerAdhkarDone)
             }
             if (awarded) {
-                _statusMessage.value = "ما شاء الله يا بطل! أتممت تحدي $targetDayNameAr وحصلت على +${SunnahChallengeEvaluator.REWARD_POINTS} نقطة!"
+                _statusMessage.value = "ما شاء الله! أتممت تحدي $targetDayNameAr وحصلت على +${SunnahChallengeEvaluator.REWARD_POINTS} نقطة!"
             }
         }
     }
@@ -362,7 +362,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
                 state.copy(accepted = true, fastingDone = !state.fastingDone)
             }
             if (awarded) {
-                _statusMessage.value = "ما شاء الله يا بطل! أتممت تحدي $targetDayNameAr وحصلت على +${SunnahChallengeEvaluator.REWARD_POINTS} نقطة!"
+                _statusMessage.value = "ما شاء الله! أتممت تحدي $targetDayNameAr وحصلت على +${SunnahChallengeEvaluator.REWARD_POINTS} نقطة!"
             }
         }
     }

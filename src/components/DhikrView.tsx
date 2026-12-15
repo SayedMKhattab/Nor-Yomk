@@ -128,7 +128,7 @@ export const DhikrView: React.FC<DhikrViewProps> = ({
           className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#C9A23F]/50 bg-white px-4 py-2 text-xs font-bold text-[#0B3D2E] transition-colors hover:bg-[#F3EDE0] dark:border-[#C9A23F]/35 dark:bg-[#10231C] dark:text-[#E2BE62] dark:hover:bg-[#19332A]"
         >
           <Trophy className="h-4 w-4 text-[#C9A23F]" />
-          <span>مهماتي اليومية ومتجر الأصوات</span>
+          <span>مهماتي اليومية</span>
         </button>
       </header>
 

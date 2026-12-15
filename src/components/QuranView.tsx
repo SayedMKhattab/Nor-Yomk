@@ -1,19 +1,29 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bookmark,
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Heart,
+  Home,
+  Moon,
+  Palette,
   Play,
   Search,
+  Settings,
   Share2,
+  ShoppingBag,
+  Sparkles,
+  Sun,
   X,
 } from 'lucide-react';
 import { QURAN_DISCOVERY_TOPICS } from '../data/islamicContent';
 import { SECRET_POINTS_CODE, getPageCoverSkin } from '../data/skinsCatalog';
 import { isolatedAudioEngine } from '../utils/audioManager';
-import { NoorAppSettings, QuranAyah, QuranBookmark, QuranSurah } from '../types/noor';
+import { NoorAppSettings, NoorTab, QuranAyah, QuranBookmark, QuranSurah } from '../types/noor';
+import { MushafOrnamentCorners } from './PageCoverFrame';
 
 interface QuranViewProps {
   surahs: QuranSurah[];
@@ -28,6 +38,9 @@ interface QuranViewProps {
   onShare: (text: string) => void;
   onUpdateSettings: (patch: Partial<NoorAppSettings>) => void;
   onOpenPageSkins?: () => void;
+  onOpenStore?: () => void;
+  onNavigateTab?: (tab: NoorTab) => void;
+  onToggleTheme?: () => void;
   onSecretCodeEntered?: () => void;
 }
 
@@ -42,11 +55,29 @@ function toArabicDigits(num: number): string {
   return String(num).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
 }
 
-interface MushafPageGroup {
+interface GlobalMushafSlide {
+  surah: QuranSurah;
   pageNumber: number;
   juzNumber: number;
   ayahs: QuranAyah[];
+  pageInSurah: number;
+  totalPagesInSurah: number;
+  startsSurah: boolean;
 }
+
+const READER_NAV_ITEMS: Array<{
+  id: NoorTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'home', label: 'الرئيسية', icon: Home },
+  { id: 'adhkar', label: 'الأذكار', icon: Heart },
+  { id: 'dua', label: 'الأدعية', icon: Sparkles },
+  { id: 'quran', label: 'القرآن', icon: BookOpen },
+  { id: 'prayer', label: 'الصلاة', icon: Clock },
+  { id: 'store', label: 'المتجر', icon: ShoppingBag },
+  { id: 'settings', label: 'الإعدادات', icon: Settings },
+];
 
 export const QuranView: React.FC<QuranViewProps> = ({
   surahs,
@@ -61,77 +92,144 @@ export const QuranView: React.FC<QuranViewProps> = ({
   onShare,
   onUpdateSettings,
   onOpenPageSkins,
+  onOpenStore,
+  onNavigateTab,
+  onToggleTheme,
   onSecretCodeEntered,
 }) => {
   const activePageSkin = useMemo(() => getPageCoverSkin(equippedPageSkinId), [equippedPageSkinId]);
-  const [activeSurahNumber, setActiveSurahNumber] = useState<number | null>(null);
-  const [activePageIndex, setActivePageIndex] = useState(0);
-  const [viewAllPagesMode, setViewAllPagesMode] = useState(false);
+
+  const allSlides = useMemo<GlobalMushafSlide[]>(() => {
+    const slides: GlobalMushafSlide[] = [];
+    for (const surah of surahs) {
+      const groups: Array<{ pageNumber: number; juzNumber: number; ayahs: QuranAyah[] }> = [];
+      for (const ayah of surah.ayahs) {
+        const last = groups[groups.length - 1];
+        if (last && last.pageNumber === ayah.p) {
+          last.ayahs.push(ayah);
+        } else {
+          groups.push({ pageNumber: ayah.p, juzNumber: ayah.j, ayahs: [ayah] });
+        }
+      }
+      groups.forEach((g, idx) => {
+        slides.push({
+          surah,
+          pageNumber: g.pageNumber,
+          juzNumber: g.juzNumber,
+          ayahs: g.ayahs,
+          pageInSurah: idx + 1,
+          totalPagesInSurah: groups.length,
+          startsSurah: idx === 0,
+        });
+      });
+    }
+    return slides;
+  }, [surahs]);
+
+  const [activeSlideIndex, setActiveSlideIndex] = useState<number | null>(null);
   const [selectedAyah, setSelectedAyah] = useState<QuranAyah | null>(null);
   const [selectedTopicId, setSelectedTopicId] = useState<string>('all');
   const [query, setQuery] = useState('');
   const [mushafSepia, setMushafSepia] = useState(true);
+  const [topBarVisible, setTopBarVisible] = useState(false);
+  const [bottomBarVisible, setBottomBarVisible] = useState(false);
 
-  const activeSurah = useMemo(
-    () => surahs.find((s) => s.number === activeSurahNumber) ?? null,
-    [surahs, activeSurahNumber]
-  );
+  const topTimerRef = useRef<number | null>(null);
+  const bottomTimerRef = useRef<number | null>(null);
+  const gestureStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
 
-  const mushafPages = useMemo<MushafPageGroup[]>(() => {
-    if (!activeSurah) return [];
-    const groups: MushafPageGroup[] = [];
-    for (const ayah of activeSurah.ayahs) {
-      const last = groups[groups.length - 1];
-      if (last && last.pageNumber === ayah.p) {
-        last.ayahs.push(ayah);
-      } else {
-        groups.push({
-          pageNumber: ayah.p,
-          juzNumber: ayah.j,
-          ayahs: [ayah],
-        });
-      }
+  const revealTopBar = useCallback(() => {
+    setTopBarVisible(true);
+    if (topTimerRef.current !== null) {
+      window.clearTimeout(topTimerRef.current);
     }
-    return groups;
-  }, [activeSurah]);
+    topTimerRef.current = window.setTimeout(() => {
+      setTopBarVisible(false);
+      topTimerRef.current = null;
+    }, 2000);
+  }, []);
+
+  const revealBottomBar = useCallback(() => {
+    setBottomBarVisible(true);
+    if (bottomTimerRef.current !== null) {
+      window.clearTimeout(bottomTimerRef.current);
+    }
+    bottomTimerRef.current = window.setTimeout(() => {
+      setBottomBarVisible(false);
+      bottomTimerRef.current = null;
+    }, 2000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (topTimerRef.current !== null) window.clearTimeout(topTimerRef.current);
+      if (bottomTimerRef.current !== null) window.clearTimeout(bottomTimerRef.current);
+    };
+  }, []);
 
   const openSurah = useCallback(
     (surahNumber: number, ayahNumber: number = 1) => {
-      const targetSurah = surahs.find((s) => s.number === surahNumber);
-      setActiveSurahNumber(surahNumber);
+      const idx = allSlides.findIndex(
+        (s) => s.surah.number === surahNumber && s.ayahs.some((a) => a.n === ayahNumber)
+      );
+      const fallbackIdx =
+        idx >= 0 ? idx : allSlides.findIndex((s) => s.surah.number === surahNumber);
+      setActiveSlideIndex(Math.max(0, fallbackIdx));
       setSelectedAyah(null);
-      if (targetSurah) {
-        const targetAyah = targetSurah.ayahs.find((a) => a.n === ayahNumber) ?? targetSurah.ayahs[0];
-        if (targetAyah) {
-          const pages: number[] = [];
-          for (const a of targetSurah.ayahs) {
-            if (pages[pages.length - 1] !== a.p) pages.push(a.p);
-          }
-          const idx = pages.indexOf(targetAyah.p);
-          setActivePageIndex(idx >= 0 ? idx : 0);
-        } else {
-          setActivePageIndex(0);
-        }
-      } else {
-        setActivePageIndex(0);
-      }
+      setTopBarVisible(false);
+      setBottomBarVisible(false);
       onSurahOpened(surahNumber, ayahNumber);
     },
-    [surahs, onSurahOpened]
+    [allSlides, onSurahOpened]
   );
 
   useEffect(() => {
-    if (pendingSurahRequest && pendingSurahRequest.surahNumber > 0) {
+    if (pendingSurahRequest && pendingSurahRequest.surahNumber > 0 && allSlides.length > 0) {
       openSurah(pendingSurahRequest.surahNumber, 1);
     }
-  }, [pendingSurahRequest, openSurah]);
+  }, [pendingSurahRequest, allSlides.length, openSurah]);
+
+  const goToSlide = useCallback(
+    (nextIndex: number) => {
+      if (allSlides.length === 0) return;
+      const clamped = Math.min(Math.max(0, nextIndex), allSlides.length - 1);
+      setActiveSlideIndex(clamped);
+      setSelectedAyah(null);
+      const slide = allSlides[clamped];
+      if (slide) {
+        onSurahOpened(slide.surah.number, slide.ayahs[0]?.n ?? 1);
+      }
+    },
+    [allSlides, onSurahOpened]
+  );
+
+  useEffect(() => {
+    if (activeSlideIndex === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goToSlide(activeSlideIndex + 1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        goToSlide(activeSlideIndex - 1);
+      } else if (e.key === 'Escape') {
+        setActiveSlideIndex(null);
+        setSelectedAyah(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeSlideIndex, goToSlide]);
+
+  const activeSlide =
+    activeSlideIndex !== null && allSlides.length > 0
+      ? allSlides[Math.min(Math.max(0, activeSlideIndex), allSlides.length - 1)]
+      : null;
 
   const handleSelectAyahForTafsir = (ayah: QuranAyah) => {
-    if (!activeSurah) return;
+    if (!activeSlide) return;
     setSelectedAyah(ayah);
-    onSurahOpened(activeSurah.number, ayah.n);
-    const pIdx = mushafPages.findIndex((pg) => pg.pageNumber === ayah.p);
-    if (pIdx >= 0) setActivePageIndex(pIdx);
+    onSurahOpened(activeSlide.surah.number, ayah.n);
   };
 
   const lastReadSurahObj = useMemo(
@@ -164,15 +262,10 @@ export const QuranView: React.FC<QuranViewProps> = ({
     );
   }, [surahs, normalizedQuery, query]);
 
-  if (activeSurah) {
+  if (activeSlide && activeSlideIndex !== null) {
+    const activeSurah = activeSlide.surah;
     const fileName = `surah_${String(activeSurah.number).padStart(3, '0')}.mp3`;
     const hasAudio = isolatedAudioEngine.hasFile('quran', fileName);
-    const safePageIdx = Math.min(Math.max(0, activePageIndex), Math.max(0, mushafPages.length - 1));
-    const visiblePages = viewAllPagesMode
-      ? mushafPages
-      : mushafPages[safePageIdx]
-      ? [mushafPages[safePageIdx]]
-      : [];
 
     const selectedAyahIndex = selectedAyah
       ? activeSurah.ayahs.findIndex((a) => a.g === selectedAyah.g)
@@ -183,234 +276,336 @@ export const QuranView: React.FC<QuranViewProps> = ({
         ? activeSurah.ayahs[selectedAyahIndex + 1]
         : null;
     const selectedTafsir =
-      selectedAyah && tafsirs.length >= selectedAyah.g
-        ? tafsirs[selectedAyah.g - 1]
-        : '';
+      selectedAyah && tafsirs.length >= selectedAyah.g ? tafsirs[selectedAyah.g - 1] : '';
+
+    const handleSwipeStart = (x: number, y: number) => {
+      gestureStartRef.current = { x, y, time: Date.now() };
+    };
+
+    const handleSwipeEnd = (x: number, y: number) => {
+      const start = gestureStartRef.current;
+      gestureStartRef.current = null;
+      if (!start) return;
+      const dx = x - start.x;
+      const dy = y - start.y;
+      const absDx = Math.abs(dx);
+      const absDy = Math.abs(dy);
+      const viewportH = window.innerHeight || 800;
+
+      // Top pull-down gesture reveals top toolbar (auto-hides after 2 seconds)
+      if (start.y <= Math.max(110, viewportH * 0.22) && dy > 28 && absDy > absDx * 1.1) {
+        revealTopBar();
+        return;
+      }
+      // Bottom pull-up gesture reveals bottom navigation icons (auto-hides after 2 seconds)
+      if (start.y >= viewportH - Math.max(110, viewportH * 0.22) && dy < -28 && absDy > absDx * 1.1) {
+        revealBottomBar();
+        return;
+      }
+
+      // Horizontal swipe flips pages across all 114 Surahs seamlessly
+      if (absDx > 48 && absDx > absDy * 1.25) {
+        if (dx > 0) {
+          goToSlide(activeSlideIndex + 1);
+        } else {
+          goToSlide(activeSlideIndex - 1);
+        }
+      }
+    };
 
     return (
-      <div className="space-y-4">
-        {/* Top Surah Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2DAC7] bg-white p-4 dark:border-[#234136] dark:bg-[#10231C]">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveSurahNumber(null);
-                setSelectedAyah(null);
-              }}
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#D8CEB8] hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]"
-              aria-label="العودة لقائمة السور"
+      <div
+        dir="rtl"
+        style={
+          mushafSepia
+            ? {
+                backgroundColor: settings.isDarkTheme
+                  ? activePageSkin.mushafPaperDark
+                  : activePageSkin.mushafPaperLight,
+                borderColor: settings.isDarkTheme
+                  ? activePageSkin.borderDark
+                  : activePageSkin.borderLight,
+              }
+            : undefined
+        }
+        onTouchStart={(e) => {
+          const touch = e.changedTouches[0];
+          if (touch) handleSwipeStart(touch.clientX, touch.clientY);
+        }}
+        onTouchEnd={(e) => {
+          const touch = e.changedTouches[0];
+          if (touch) handleSwipeEnd(touch.clientX, touch.clientY);
+        }}
+        onPointerDown={(e) => {
+          if (e.pointerType === 'mouse') handleSwipeStart(e.clientX, e.clientY);
+        }}
+        onPointerUp={(e) => {
+          if (e.pointerType === 'mouse') handleSwipeEnd(e.clientX, e.clientY);
+        }}
+        className={`fixed inset-0 z-50 flex h-[100dvh] w-screen flex-col overflow-hidden ${
+          mushafSepia
+            ? 'text-[#1F170B] dark:text-[#F2E6CC]'
+            : 'bg-white text-[#14241E] dark:bg-[#10231C] dark:text-[#F3EFE6]'
+        }`}
+      >
+        <MushafOrnamentCorners skin={activePageSkin} isDarkTheme={settings.isDarkTheme} />
+
+        {/* Subtle Top & Bottom Pull Handles */}
+        <button
+          type="button"
+          onClick={revealTopBar}
+          aria-label="اسحب من الأعلى لإظهار شريط الأدوات"
+          className="absolute top-1.5 left-1/2 z-30 -translate-x-1/2 rounded-full bg-[#C9A23F]/45 px-6 py-1 opacity-75 transition-opacity hover:opacity-100"
+        />
+        <button
+          type="button"
+          onClick={revealBottomBar}
+          aria-label="اسحب من الأسفل لإظهار أيقونات التنقل"
+          className="absolute bottom-1.5 left-1/2 z-30 -translate-x-1/2 rounded-full bg-[#C9A23F]/45 px-6 py-1 opacity-75 transition-opacity hover:opacity-100"
+        />
+
+        {/* Auto-Hiding Top Toolbar (2s timeout) */}
+        <div
+          className={`fixed inset-x-0 top-0 z-40 border-b border-[#C9A23F]/35 bg-[#FBF8F1]/96 px-3 py-2.5 shadow-lg backdrop-blur-md transition-all duration-200 dark:border-[#244237] dark:bg-[#0B1C16]/96 ${
+            topBarVisible ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0 pointer-events-none'
+          }`}
+        >
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSlideIndex(null);
+                  setSelectedAyah(null);
+                }}
+                aria-label="العودة لقائمة السور"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#D8CEB8] hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]"
+              >
+                <ArrowRight className="h-5 w-5" />
+              </button>
+              <div>
+                <h1 className="font-quran text-lg font-bold leading-tight">{activeSurah.name}</h1>
+                <p className="text-[11px] text-[#556960] dark:text-[#A9BEB4]">
+                  صفحة {toArabicDigits(activeSlide.pageNumber)} · الجزء {toArabicDigits(activeSlide.juzNumber)}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {hasAudio && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    revealTopBar();
+                    onPlaySurahAudio(activeSurah);
+                  }}
+                  aria-label="تشغيل التلاوة"
+                  className="inline-flex h-10 items-center gap-1 rounded-xl bg-[#0B3D2E] px-3 text-xs font-semibold text-white dark:bg-[#34B288] dark:text-[#06231A]"
+                >
+                  <Play className="h-4 w-4" />
+                  <span className="hidden sm:inline">تلاوة</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  revealTopBar();
+                  setMushafSepia((v) => !v);
+                }}
+                className="h-10 rounded-xl border border-[#D8CEB8] px-2.5 text-xs font-semibold dark:border-[#234136]"
+              >
+                {mushafSepia ? 'خلفية بيضاء' : 'ورق المصحف'}
+              </button>
+              {onOpenPageSkins && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSlideIndex(null);
+                    onOpenPageSkins();
+                  }}
+                  aria-label="أغلفة الصفحات"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#C9A23F]/50 text-[#8A6A18] dark:text-[#E2BE62]"
+                >
+                  <Palette className="h-4 w-4" />
+                </button>
+              )}
+              {onOpenStore && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSlideIndex(null);
+                    onOpenStore();
+                  }}
+                  aria-label="المتجر"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#D8CEB8] text-[#0B3D2E] dark:border-[#234136] dark:text-[#34B288]"
+                >
+                  <ShoppingBag className="h-4 w-4" />
+                </button>
+              )}
+              {onToggleTheme && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    revealTopBar();
+                    onToggleTheme();
+                  }}
+                  aria-label="تبديل السمة"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#D8CEB8] dark:border-[#234136]"
+                >
+                  {settings.isDarkTheme ? (
+                    <Moon className="h-4 w-4 text-[#E2BE62]" />
+                  ) : (
+                    <Sun className="h-4 w-4 text-[#C9A23F]" />
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Full-Screen Flowing Mushaf Page Body */}
+        <div className="relative z-20 mx-auto flex h-full w-full max-w-4xl flex-1 flex-col justify-between overflow-y-auto px-6 py-6 sm:px-10 sm:py-8">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between border-b border-[#C9A23F]/30 pb-2 text-xs font-bold text-[#8A6A18] dark:text-[#E2BE62]">
+              <span>الجزء {toArabicDigits(activeSlide.juzNumber)}</span>
+              <span className="font-quran text-sm">{activeSurah.name}</span>
+              <span>صفحة {toArabicDigits(activeSlide.pageNumber)}</span>
+            </div>
+
+            {activeSlide.startsSurah && (
+              <div className="space-y-2.5 text-center">
+                <div className="mx-auto max-w-md rounded-2xl border border-[#C9A23F]/50 bg-[#C9A23F]/10 px-4 py-1.5">
+                  <p className="font-quran text-xl font-bold text-[#0B3D2E] dark:text-[#E2BE62]">
+                    {activeSurah.name}
+                  </p>
+                </div>
+                {activeSurah.number !== 1 && activeSurah.number !== 9 && (
+                  <p className="font-quran text-2xl font-bold leading-relaxed sm:text-3xl">
+                    بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div
+              dir="rtl"
+              className="font-quran text-justify leading-[2.35]"
+              style={{ fontSize: `${1.48 * settings.arabicFontScale}rem` }}
             >
-              <ArrowRight className="h-5 w-5" />
-            </button>
-            <div>
-              <h1 className="font-quran text-2xl font-bold">{activeSurah.name}</h1>
-              <p className="text-xs text-[#556960] dark:text-[#A9BEB4]">
-                {activeSurah.revelationType} · {activeSurah.ayahCount} آية · {mushafPages.length}{' '}
-                صفحة
-              </p>
+              {activeSlide.ayahs.map((ayah) => {
+                const isSelected = selectedAyah?.g === ayah.g;
+                const isBookmarked = bookmarks.some((b) => b.id === `${activeSurah.number}:${ayah.n}`);
+                return (
+                  <React.Fragment key={ayah.g}>
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleSelectAyahForTafsir(ayah)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelectAyahForTafsir(ayah);
+                        }
+                      }}
+                      title="اضغط لعرض التفسير الميسر للآية"
+                      className={`cursor-pointer rounded-lg px-1 py-0.5 transition-colors ${
+                        isSelected
+                          ? 'bg-[#E2BE62]/45 text-[#07261D] ring-1 ring-[#C9A23F] dark:bg-[#C9A23F]/30 dark:text-[#FFF8E6]'
+                          : isBookmarked
+                          ? 'bg-[#E6F1EC]/70 dark:bg-[#134836]/45'
+                          : 'hover:bg-[#C9A23F]/15'
+                      }`}
+                    >
+                      {ayah.t}{' '}
+                      <span className="inline-block select-none font-sans text-[0.82em] font-bold text-[#135E46] dark:text-[#E2BE62]">
+                        ﴿{toArabicDigits(ayah.n)}﴾
+                      </span>
+                    </span>{' '}
+                  </React.Fragment>
+                );
+              })}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setViewAllPagesMode((v) => !v)}
-              className="min-h-[40px] rounded-xl border border-[#D8CEB8] px-3 text-xs font-semibold hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]"
-            >
-              {viewAllPagesMode ? 'عرض صفحة واحدة' : 'عرض كل الصفحات'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMushafSepia((v) => !v)}
-              className="min-h-[40px] rounded-xl border border-[#D8CEB8] px-3 text-xs font-medium hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]"
-            >
-              {mushafSepia ? 'خلفية بيضاء' : 'ورق المصحف'}
-            </button>
-            {onOpenPageSkins && (
+          <div className="mt-5 border-t border-[#C9A23F]/30 pt-2 text-center text-[11px] font-bold text-[#8A6A18]/85 dark:text-[#E2BE62]/85">
+            — {toArabicDigits(activeSlide.pageNumber)} · اسحب يميناً أو يساراً لتقليب الصفحات —
+          </div>
+        </div>
+
+        {/* Auto-Hiding Bottom Navigation Bar (2s timeout) */}
+        <div
+          className={`fixed inset-x-0 bottom-0 z-40 border-t border-[#C9A23F]/35 bg-[#FBF8F1]/96 px-3 pt-2 pb-2 shadow-lg backdrop-blur-md transition-all duration-200 dark:border-[#244237] dark:bg-[#0B1C16]/96 ${
+            bottomBarVisible ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
+          }`}
+        >
+          <div className="mx-auto max-w-4xl space-y-2">
+            <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={onOpenPageSkins}
-                className="min-h-[40px] rounded-xl border border-[#C9A23F]/50 px-3 text-xs font-semibold text-[#8A6A18] hover:bg-[#FBF6E8] dark:border-[#C9A23F]/40 dark:text-[#E2BE62] dark:hover:bg-[#19281F]"
+                disabled={activeSlideIndex <= 0}
+                onClick={() => {
+                  revealBottomBar();
+                  goToSlide(activeSlideIndex - 1);
+                }}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#D8CEB8] px-3 text-xs font-bold disabled:opacity-40 dark:border-[#234136]"
               >
-                أغلفة الصفحات
+                <ChevronRight className="h-4 w-4" />
+                <span>السابقة</span>
               </button>
+
+              <span className="text-xs font-bold text-[#556960] dark:text-[#A9BEB4]">
+                صفحة {toArabicDigits(activeSlide.pageNumber)} ({activeSlideIndex + 1} / {allSlides.length})
+              </span>
+
+              <button
+                type="button"
+                disabled={activeSlideIndex >= allSlides.length - 1}
+                onClick={() => {
+                  revealBottomBar();
+                  goToSlide(activeSlideIndex + 1);
+                }}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#0B3D2E] px-3 text-xs font-bold text-white disabled:opacity-40 dark:bg-[#34B288] dark:text-[#06231A]"
+              >
+                <span>التالية</span>
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            </div>
+
+            {onNavigateTab && (
+              <div className="grid grid-cols-7 border-t border-[#E2DAC7]/70 pt-1.5 dark:border-[#213D32]">
+                {READER_NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const active = item.id === 'quran';
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveSlideIndex(null);
+                        setSelectedAyah(null);
+                        if (item.id !== 'quran') {
+                          onNavigateTab(item.id);
+                        }
+                      }}
+                      className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[10px] ${
+                        active
+                          ? 'font-bold text-[#0B3D2E] dark:text-[#34B288]'
+                          : 'text-[#556960] hover:text-[#14241E] dark:text-[#A9BEB4]'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             )}
-            {hasAudio && (
-              <button
-                type="button"
-                onClick={() => onPlaySurahAudio(activeSurah)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-3.5 py-2 text-xs font-semibold text-white dark:bg-[#34B288] dark:text-[#06231A]"
-              >
-                <Play className="h-4 w-4" />
-                <span>تلاوة</span>
-              </button>
-            )}
           </div>
         </div>
-
-        {/* Interactive Hint Banner */}
-        <div className="rounded-xl border border-[#C9A23F]/35 bg-[#FBF6E8] px-4 py-2.5 text-xs font-medium text-[#4A3B12] dark:border-[#3E300B] dark:bg-[#18281F] dark:text-[#E2BE62]">
-          اضغط على أي آية داخل صفحة المصحف لعرض تفسيرها المعتمد (التفسير الميسر) وحفظها أو مشاركتها.
-        </div>
-
-        {/* Quick Page Selector Chips when Surah spans multiple pages */}
-        {mushafPages.length > 1 && !viewAllPagesMode && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {mushafPages.map((pg, idx) => (
-              <button
-                key={pg.pageNumber}
-                type="button"
-                onClick={() => setActivePageIndex(idx)}
-                className={`min-h-[36px] shrink-0 rounded-xl px-3 text-xs font-bold transition-colors ${
-                  idx === safePageIdx
-                    ? 'bg-[#0B3D2E] text-white dark:bg-[#34B288] dark:text-[#06231A]'
-                    : 'border border-[#E2DAC7] bg-white text-[#556960] hover:bg-[#F3EDE0] dark:border-[#234136] dark:bg-[#10231C] dark:text-[#A9BEB4]'
-                }`}
-              >
-                صفحة {pg.pageNumber}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Mushaf Pages Container */}
-        <div className="space-y-6">
-          {visiblePages.map((pageGroup) => {
-            const startsAtBeginning = pageGroup.ayahs[0]?.n === 1;
-            return (
-              <article
-                key={pageGroup.pageNumber}
-                style={
-                  mushafSepia
-                    ? {
-                        backgroundColor: settings.isDarkTheme
-                          ? activePageSkin.mushafPaperDark
-                          : activePageSkin.mushafPaperLight,
-                        borderColor: settings.isDarkTheme
-                          ? activePageSkin.borderDark
-                          : activePageSkin.borderLight,
-                      }
-                    : undefined
-                }
-                className={`relative rounded-3xl border-2 p-5 shadow-sm sm:p-8 ${
-                  mushafSepia
-                    ? 'text-[#1F170B] dark:text-[#F2E6CC]'
-                    : 'border-[#E2DAC7] bg-white text-[#14241E] dark:border-[#234136] dark:bg-[#10231C] dark:text-[#F3EFE6]'
-                }`}
-              >
-                {/* Mushaf Page Top Metadata Frame */}
-                <div className="mb-5 flex items-center justify-between border-b border-[#C9A23F]/30 pb-3 text-xs font-bold text-[#8A6A18] dark:text-[#E2BE62]">
-                  <span>الجزء {toArabicDigits(pageGroup.juzNumber)}</span>
-                  <span className="font-quran text-sm">{activeSurah.name}</span>
-                  <span>صفحة {toArabicDigits(pageGroup.pageNumber)}</span>
-                </div>
-
-                {/* Ornamental Surah Banner + Basmala at start of Surah */}
-                {startsAtBeginning && (
-                  <div className="mb-6 space-y-3 text-center">
-                    <div className="mx-auto max-w-md rounded-2xl border border-[#C9A23F]/50 bg-[#C9A23F]/10 px-4 py-2">
-                      <p className="font-quran text-xl font-bold text-[#0B3D2E] dark:text-[#E2BE62]">
-                        {activeSurah.name}
-                      </p>
-                    </div>
-                    {activeSurah.number !== 1 && activeSurah.number !== 9 && (
-                      <p className="font-quran text-2xl font-bold leading-relaxed sm:text-3xl">
-                        بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* Continuous Inline Mushaf Verses Flowing as a Real Page */}
-                <div
-                  dir="rtl"
-                  className="font-quran text-justify leading-[2.35]"
-                  style={{ fontSize: `${1.5 * settings.arabicFontScale}rem` }}
-                >
-                  {pageGroup.ayahs.map((ayah) => {
-                    const isSelected = selectedAyah?.g === ayah.g;
-                    const isBookmarked = bookmarks.some(
-                      (b) => b.id === `${activeSurah.number}:${ayah.n}`
-                    );
-                    return (
-                      <React.Fragment key={ayah.g}>
-                        <span
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => handleSelectAyahForTafsir(ayah)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              handleSelectAyahForTafsir(ayah);
-                            }
-                          }}
-                          title="اضغط لعرض التفسير الميسر للآية"
-                          className={`cursor-pointer rounded-lg px-1 py-0.5 transition-colors ${
-                            isSelected
-                              ? 'bg-[#E2BE62]/45 text-[#07261D] ring-1 ring-[#C9A23F] dark:bg-[#C9A23F]/30 dark:text-[#FFF8E6]'
-                              : isBookmarked
-                              ? 'bg-[#E6F1EC]/70 dark:bg-[#134836]/45'
-                              : 'hover:bg-[#C9A23F]/15'
-                          }`}
-                        >
-                          {ayah.t}{' '}
-                          <span className="inline-block select-none font-sans text-[0.82em] font-bold text-[#135E46] dark:text-[#E2BE62]">
-                            ﴿{toArabicDigits(ayah.n)}﴾
-                          </span>
-                        </span>{' '}
-                      </React.Fragment>
-                    );
-                  })}
-                </div>
-
-                {/* Page Footer Marker */}
-                <div className="mt-6 border-t border-[#C9A23F]/30 pt-3 text-center text-xs font-bold text-[#8A6A18] dark:text-[#E2BE62]">
-                  — {toArabicDigits(pageGroup.pageNumber)} —
-                </div>
-              </article>
-            );
-          })}
-        </div>
-
-        {/* Bottom Prev / Next Page Controls */}
-        {mushafPages.length > 1 && !viewAllPagesMode && (
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2DAC7] bg-white p-3 dark:border-[#234136] dark:bg-[#10231C]">
-            <button
-              type="button"
-              disabled={safePageIdx <= 0}
-              onClick={() => {
-                setActivePageIndex((i) => Math.max(0, i - 1));
-                setSelectedAyah(null);
-              }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#D8CEB8] px-4 text-xs font-bold disabled:opacity-40 dark:border-[#234136]"
-            >
-              <ChevronRight className="h-4 w-4" />
-              <span>الصفحة السابقة</span>
-            </button>
-
-            <span className="text-xs font-bold text-[#556960] dark:text-[#A9BEB4]">
-              صفحة {mushafPages[safePageIdx]?.pageNumber} ({safePageIdx + 1} من {mushafPages.length})
-            </span>
-
-            <button
-              type="button"
-              disabled={safePageIdx >= mushafPages.length - 1}
-              onClick={() => {
-                setActivePageIndex((i) => Math.min(mushafPages.length - 1, i + 1));
-                setSelectedAyah(null);
-              }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-4 text-xs font-bold text-white disabled:opacity-40 dark:bg-[#34B288] dark:text-[#06231A]"
-            >
-              <span>الصفحة التالية</span>
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-          </div>
-        )}
 
         {/* Authentic Tafsir Panel when any Ayah is tapped */}
         {selectedAyah && (
-          <div className="fixed inset-x-0 bottom-16 z-50 mx-auto max-w-3xl px-3 sm:bottom-4">
+          <div className="fixed inset-x-0 bottom-3 z-[60] mx-auto max-w-3xl px-3">
             <div className="max-h-[70vh] overflow-y-auto rounded-3xl border-2 border-[#C9A23F] bg-white p-5 shadow-2xl dark:border-[#E2BE62]/60 dark:bg-[#0D211A]">
               <div className="flex items-start justify-between gap-3 border-b border-[#EFE9DA] pb-3 dark:border-[#1D382E]">
                 <div>
@@ -514,7 +709,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
         <div>
           <h1 className="text-2xl font-bold sm:text-3xl">القرآن الكريم</h1>
           <p className="mt-1 text-sm text-[#556960] dark:text-[#A9BEB4]">
-            مصاحف مرتبة بالصفحات (604 صفحات) مع التفسير الميسر عند الضغط على أي آية.
+            قراءة بملء الشاشة مع تقليب الصفحات بالسحب يميناً ويساراً والتفسير الميسر عند الضغط على أي آية.
           </p>
         </div>
 

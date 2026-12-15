@@ -55,9 +55,9 @@ export const SunnahChallengeCard: React.FC<SunnahChallengeCardProps> = ({
 
   const headline =
     windowInfo.phase === 'prep_eve'
-      ? `غداً ${windowInfo.targetDayNameAr} بإذن الله تعالى — هل هتقدر تعمل التحدي يا بطل؟`
+      ? `غداً ${windowInfo.targetDayNameAr} بإذن الله تعالى — هل تستطيع إتمام التحدي؟`
       : windowInfo.phase === 'active_day'
-      ? `تحدي البطل اليوم (${windowInfo.targetDayNameAr}) — صيام وذكر وصلاة`
+      ? `تحدي اليوم (${windowInfo.targetDayNameAr}) — صيام وذكر وصلاة`
       : `التحدي القادم: صيام ${windowInfo.targetDayNameAr} بإذن الله`;
 
   return (
@@ -104,7 +104,7 @@ export const SunnahChallengeCard: React.FC<SunnahChallengeCardProps> = ({
 
           <p className="mt-2.5 text-xs leading-relaxed text-[#FBF8F1]/90 sm:text-sm">
             شوية ساعات بسيطة تعدّي سريعاً بإذن الله، وأجرها عظيم لا يُقدر بثمن: «مَن صامَ يوماً في
-            سبيلِ اللَّهِ باعَدَ اللَّهُ وجْهَهُ عنِ النَّارِ سَبعينَ خريفاً». قدها يا بطل!
+            سبيلِ اللَّهِ باعَدَ اللَّهُ وجْهَهُ عنِ النَّارِ سَبعينَ خريفاً».
           </p>
 
           {windowInfo.phase === 'active_day' && windowInfo.remainingToIftarMinutes !== null && (
@@ -157,7 +157,7 @@ export const SunnahChallengeCard: React.FC<SunnahChallengeCardProps> = ({
               className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#E2BE62] px-5 py-2.5 text-sm font-bold text-[#07261D] shadow-sm transition-transform active:scale-[0.98] hover:bg-[#edd07c]"
             >
               <Sparkles className="h-4 w-4" />
-              <span>نعم، أقبل التحدي بإذن الله يا بطل!</span>
+              <span>أقبل التحدي بإذن الله</span>
             </button>
           </div>
         ) : (
@@ -166,7 +166,7 @@ export const SunnahChallengeCard: React.FC<SunnahChallengeCardProps> = ({
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-[#E2BE62]">
                 {allCompleted
-                  ? `ما شاء الله يا بطل! أتممت تحدي ${windowInfo.targetDayNameAr} كاملاً 🏆`
+                  ? `ما شاء الله! أتممت تحدي ${windowInfo.targetDayNameAr} كاملاً`
                   : `قبلت التحدي! أنجزت ${done} من ${total} خطوات:`}
               </span>
               <span className="tabular-nums font-bold text-[#FBF8F1]">{progressPct}%</span>

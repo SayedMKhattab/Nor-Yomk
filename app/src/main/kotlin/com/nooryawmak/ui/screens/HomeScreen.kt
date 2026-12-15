@@ -85,6 +85,7 @@ fun HomeScreen(
     viewModel: NoorViewModel,
     onNavigateTab: (NoorTab) -> Unit,
     onOpenMissions: () -> Unit,
+    onOpenStore: () -> Unit = {},
     onOpenHadith: () -> Unit,
     onOpenCreatorSupport: () -> Unit,
     onOpenMorningEveningAdhkar: () -> Unit = { onNavigateTab(NoorTab.DUA) },
@@ -653,7 +654,7 @@ fun HomeScreen(
             }
         }
 
-        // 7. Remaining Widgets: Daily Missions & Points, Daily Hadith, Creator Support, Active Audio Strip
+        // 7. Remaining Widgets: Daily Missions, Standalone Store, Daily Hadith, Creator Support
         item {
             val doneToday = missionsState.awardedMissionIdsToday.size
             val totalMissions = NoorMissionsCatalog.dailyMissions.size
@@ -661,27 +662,43 @@ fun HomeScreen(
                 containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
                 borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = SoftGold, modifier = Modifier.size(18.dp))
-                            Text("مهماتي اليومية ومتجر الأصوات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = SoftGold, modifier = Modifier.size(18.dp))
+                                Text("مهماتي اليومية والمتجر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            }
+                            Text(
+                                text = "أنجزت اليوم $doneToday من $totalMissions مهام · رصيدك ${missionsState.pointsBalance} نقطة",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Text(
-                            text = "أنجزت اليوم $doneToday من $totalMissions مهام · رصيدك ${missionsState.pointsBalance} نقطة",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
-                    Button(onClick = onOpenMissions) {
-                        Text("فتح المهام")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onOpenMissions,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("فتح المهام")
+                        }
+                        OutlinedButton(
+                            onClick = onOpenStore,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("فتح المتجر")
+                        }
                     }
                 }
             }

@@ -7,6 +7,7 @@ import {
   Home,
   Moon,
   Settings,
+  ShoppingBag,
   Sparkles,
   Square,
   Sun,
@@ -28,12 +29,13 @@ import { DhikrView } from './components/DhikrView';
 import { DuaView } from './components/DuaView';
 import { HadithView } from './components/HadithView';
 import { HomeView } from './components/HomeView';
-import { MissionsStoreSection, MissionsView } from './components/MissionsView';
+import { MissionsView } from './components/MissionsView';
 import { PageCoverFrame } from './components/PageCoverFrame';
 import { PrayerView } from './components/PrayerView';
 import { QuranView } from './components/QuranView';
 import { SettingsView } from './components/SettingsView';
 import { SplashScreen } from './components/SplashScreen';
+import { StoreSection, StoreView } from './components/StoreView';
 import { CategoryAudioState, isolatedAudioEngine } from './utils/audioManager';
 import {
   DAILY_MISSIONS,
@@ -111,6 +113,7 @@ const DESKTOP_NAV_ITEMS: Array<{
   { id: 'home', label: 'الرئيسية', icon: Home },
   { id: 'adhkar', label: 'الأذكار', icon: Heart },
   { id: 'missions', label: 'مهماتي', icon: Trophy },
+  { id: 'store', label: 'المتجر', icon: ShoppingBag },
   { id: 'dua', label: 'الأدعية', icon: Sparkles },
   { id: 'quran', label: 'القرآن الكريم', icon: BookOpen },
   { id: 'prayer', label: 'مواقيت الصلاة', icon: Clock },
@@ -144,8 +147,8 @@ export default function App() {
   );
   const [dhikrSectionMode, setDhikrSectionMode] = useState<'general' | 'post_prayer'>('general');
   const [selectedPostPrayer, setSelectedPostPrayer] = useState<PostPrayerKey>('fajr');
-  const [pendingMissionsSection, setPendingMissionsSection] = useState<{
-    section: MissionsStoreSection;
+  const [pendingStoreSection, setPendingStoreSection] = useState<{
+    section: StoreSection;
     key: number;
   } | null>(null);
   const [pendingSurahRequest, setPendingSurahRequest] = useState<{
@@ -642,9 +645,9 @@ export default function App() {
     showToast('تم تصفير عداد السبحة الحالي.');
   };
 
-  const openStoreSection = (section: MissionsStoreSection) => {
-    setPendingMissionsSection({ section, key: Date.now() });
-    navigateTab('missions');
+  const openStoreSection = (section: StoreSection) => {
+    setPendingStoreSection({ section, key: Date.now() });
+    navigateTab('store');
   };
 
   const handleSelectCity = (city: CityOption) => {
@@ -848,7 +851,7 @@ export default function App() {
             return mNext;
           });
           showToast(
-            `ما شاء الله يا بطل! أتممت تحدي ${sunnahWindow.targetDayNameAr} كاملاً وحصلت على +${SUNNAH_CHALLENGE_REWARD_POINTS} نقطة!`
+            `ما شاء الله! أتممت تحدي ${sunnahWindow.targetDayNameAr} كاملاً وحصلت على +${SUNNAH_CHALLENGE_REWARD_POINTS} نقطة!`
           );
         }
         noorStorage.saveSunnahChallenge(next);
@@ -860,7 +863,7 @@ export default function App() {
 
   const handleAcceptSunnahChallenge = () => {
     updateSunnahChallenge((curr) => ({ ...curr, accepted: true }));
-    showToast(`بارك الله في همتك يا بطل! أعانك الله على صيام ${sunnahWindow.targetDayNameAr}.`);
+    showToast(`بارك الله في همتك! أعانك الله على صيام ${sunnahWindow.targetDayNameAr}.`);
   };
 
   const handleToggleSunnahPrayer = (prayer: PostPrayerKey) => {
@@ -937,7 +940,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => navigateTab('missions')}
-              aria-label="مهماتي اليومية ومتجر الأصوات"
+              aria-label="مهماتي اليومية"
               className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                 !showHadith && !showCreatorSupport && activeTab === 'missions'
                   ? 'border-[#C9A23F] bg-[#0B3D2E] text-[#FBF8F1] dark:bg-[#34B288] dark:text-[#06231A]'
@@ -947,6 +950,20 @@ export default function App() {
               <Trophy className="h-3.5 w-3.5 text-[#C9A23F]" />
               <span className="hidden sm:inline">مهماتي</span>
               <span className="tabular-nums">{missionsState.pointsBalance}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openStoreSection('tasbih_skins')}
+              aria-label="المتجر"
+              className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                !showHadith && !showCreatorSupport && activeTab === 'store'
+                  ? 'border-[#C9A23F] bg-[#0B3D2E] text-[#FBF8F1] dark:bg-[#34B288] dark:text-[#06231A]'
+                  : 'border-[#E2DAC7] bg-white text-[#0B3D2E] hover:bg-[#F3EDE0] dark:border-[#213D32] dark:bg-[#10231C] dark:text-[#E2BE62] dark:hover:bg-[#19332A]'
+              }`}
+            >
+              <ShoppingBag className="h-3.5 w-3.5 text-[#C9A23F]" />
+              <span className="hidden sm:inline">المتجر</span>
             </button>
 
             <button
@@ -1155,7 +1172,7 @@ export default function App() {
                 onPlayAudio={(d) => handlePlayIsolatedAudio('adhkar', d.audioFileName, d.text)}
                 onShare={handleShare}
                 onUpdateReminderSettings={updateSettings}
-                onOpenMissions={() => openStoreSection('missions')}
+                onOpenMissions={() => navigateTab('missions')}
                 onTasbihTap={handleTasbihTap}
                 onChangeTasbihMode={handleChangeTasbihMode}
                 onChangeTasbihPhrase={handleChangeTasbihPhrase}
@@ -1176,10 +1193,8 @@ export default function App() {
               <MissionsView
                 missionsState={missionsState}
                 settings={settings}
-                audioState={audioState}
                 sunnahWindow={sunnahWindow}
                 sunnahChallenge={sunnahChallenge}
-                requestedSection={pendingMissionsSection}
                 onAcceptSunnahChallenge={handleAcceptSunnahChallenge}
                 onToggleSunnahPrayer={handleToggleSunnahPrayer}
                 onToggleSunnahMorningEvening={handleToggleSunnahMorningEvening}
@@ -1200,6 +1215,16 @@ export default function App() {
                   });
                 }}
                 onOpenQuran={() => navigateTab('quran')}
+                onOpenStore={() => openStoreSection('tasbih_skins')}
+              />
+            )}
+
+            {activeTab === 'store' && (
+              <StoreView
+                missionsState={missionsState}
+                settings={settings}
+                audioState={audioState}
+                requestedSection={pendingStoreSection}
                 onUnlockStoreItem={handleUnlockStoreItem}
                 onUnlockTasbihSkin={handleUnlockTasbihSkin}
                 onEquipTasbihSkin={handleEquipTasbihSkin}
@@ -1270,6 +1295,9 @@ export default function App() {
                 onShare={handleShare}
                 onUpdateSettings={updateSettings}
                 onOpenPageSkins={() => openStoreSection('page_skins')}
+                onOpenStore={() => openStoreSection('tasbih_skins')}
+                onNavigateTab={navigateTab}
+                onToggleTheme={() => updateSettings({ isDarkTheme: !settings.isDarkTheme })}
                 onSecretCodeEntered={handleSecretCodeEntered}
               />
             )}

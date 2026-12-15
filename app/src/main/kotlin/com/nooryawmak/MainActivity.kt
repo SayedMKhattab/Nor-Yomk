@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +39,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stars
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -96,6 +96,7 @@ import com.nooryawmak.ui.screens.PrayerTimesScreen
 import com.nooryawmak.ui.screens.QuranScreen
 import com.nooryawmak.ui.screens.SettingsScreen
 import com.nooryawmak.ui.screens.SplashScreen
+import com.nooryawmak.ui.screens.StoreScreen
 import com.nooryawmak.ui.theme.IvoryCanvas
 import com.nooryawmak.ui.theme.NoorYawmakTheme
 import com.nooryawmak.ui.theme.SoftGold
@@ -144,8 +145,11 @@ private fun NoorRootContent(
     var showSplash by remember { mutableStateOf(true) }
     var activeTab by remember { mutableStateOf(NoorTab.HOME) }
     var showMissionsModal by remember { mutableStateOf(false) }
-    var requestedMissionsSection by remember { mutableStateOf("missions") }
-    var missionsRequestKey by remember { mutableIntStateOf(0) }
+    var showStoreModal by remember { mutableStateOf(false) }
+    var requestedStoreSection by remember { mutableStateOf("tasbih_skins") }
+    var storeRequestKey by remember { mutableIntStateOf(0) }
+    var isQuranReadingFullscreen by remember { mutableStateOf(false) }
+
     var showHadithModal by remember { mutableStateOf(false) }
     var showCreatorSupportModal by remember { mutableStateOf(initialOpenCreatorSupport) }
 
@@ -159,14 +163,21 @@ private fun NoorRootContent(
     var requestedDuaCategory by remember { mutableStateOf<String?>(null) }
     var duaRequestKey by remember { mutableIntStateOf(0) }
 
-    fun openMissionsSection(section: String = "missions") {
-        requestedMissionsSection = section
-        missionsRequestKey += 1
+    fun openMissionsModal() {
+        showStoreModal = false
         showMissionsModal = true
+    }
+
+    fun openStoreSection(section: String = "tasbih_skins") {
+        showMissionsModal = false
+        requestedStoreSection = section
+        storeRequestKey += 1
+        showStoreModal = true
     }
 
     fun openPostPrayer(prayer: PostPrayerKey) {
         showMissionsModal = false
+        showStoreModal = false
         requestedPostPrayer = prayer
         requestedDhikrMode = "post_prayer"
         dhikrRequestKey += 1
@@ -175,6 +186,7 @@ private fun NoorRootContent(
 
     fun openMorningEveningAdhkar() {
         showMissionsModal = false
+        showStoreModal = false
         requestedDuaCategory = "أذكار الصباح والمساء"
         duaRequestKey += 1
         activeTab = NoorTab.DUA
@@ -182,6 +194,7 @@ private fun NoorRootContent(
 
     fun openSurah(surahNumber: Int) {
         showMissionsModal = false
+        showStoreModal = false
         requestedSurah = surahNumber
         quranRequestKey += 1
         activeTab = NoorTab.QURAN
@@ -209,6 +222,12 @@ private fun NoorRootContent(
         val batteryRestricted = isBatteryOptimizationRestricted(context)
         if (alarmMissing || batteryRestricted) {
             showSpecialPermissionsDialog = true
+        }
+    }
+
+    LaunchedEffect(activeTab) {
+        if (activeTab != NoorTab.QURAN) {
+            isQuranReadingFullscreen = false
         }
     }
 
@@ -324,6 +343,16 @@ private fun NoorRootContent(
         return
     }
 
+    if (showStoreModal) {
+        StoreScreen(
+            viewModel = viewModel,
+            requestedSection = requestedStoreSection,
+            requestKey = storeRequestKey,
+            onBack = { showStoreModal = false }
+        )
+        return
+    }
+
     if (showMissionsModal) {
         MissionsScreen(
             viewModel = viewModel,
@@ -331,105 +360,115 @@ private fun NoorRootContent(
                 showMissionsModal = false
                 activeTab = NoorTab.QURAN
             },
+            onOpenStore = { openStoreSection("tasbih_skins") },
             onOpenMorningEveningAdhkar = { openMorningEveningAdhkar() },
             onOpenPostPrayerAdhkar = { prayer -> openPostPrayer(prayer) },
-            requestedSection = requestedMissionsSection,
-            requestKey = missionsRequestKey,
             onBack = { showMissionsModal = false }
         )
         return
     }
 
+    val hideScaffoldChrome = activeTab == NoorTab.QURAN && isQuranReadingFullscreen
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Column {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.app_logo),
-                                contentDescription = "نور يومك",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = "نور يومك",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = activeTab.labelAr,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    },
-                    actions = {
-                        Surface(
-                            onClick = { openMissionsSection("missions") },
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                            border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.4f)),
-                            modifier = Modifier.padding(end = 4.dp)
-                        ) {
+            if (!hideScaffoldChrome) {
+                Column {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        title = {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Stars,
-                                    contentDescription = "مهماتي اليومية",
-                                    tint = SoftGold,
-                                    modifier = Modifier.size(16.dp)
+                                Image(
+                                    painter = painterResource(id = R.drawable.app_logo),
+                                    contentDescription = "نور يومك",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(36.dp)
                                 )
-                                Text(
-                                    text = "${missionsState.pointsBalance}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                Column {
+                                    Text(
+                                        text = "نور يومك",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = activeTab.labelAr,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        },
+                        actions = {
+                            Surface(
+                                onClick = { openMissionsModal() },
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.4f)),
+                                modifier = Modifier.padding(end = 2.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Stars,
+                                        contentDescription = "مهماتي اليومية",
+                                        tint = SoftGold,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "${missionsState.pointsBalance}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
+
+                            IconButton(onClick = { openStoreSection("tasbih_skins") }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Storefront,
+                                    contentDescription = "المتجر",
+                                    tint = SoftGold
+                                )
+                            }
+
+                            IconButton(onClick = { showHadithModal = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Book,
+                                    contentDescription = "الحديث الشريف",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            IconButton(onClick = { showCreatorSupportModal = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Favorite,
+                                    contentDescription = "دعم صاحب التطبيق",
+                                    tint = SoftGold
+                                )
+                            }
+
+                            IconButton(onClick = { viewModel.toggleDarkTheme() }) {
+                                Icon(
+                                    imageVector = if (settings.isDarkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                                    contentDescription = if (settings.isDarkTheme) "الوضع النهاري" else "الوضع الليلي",
+                                    tint = if (settings.isDarkTheme) SoftGoldBright else SoftGold
                                 )
                             }
                         }
-
-                        IconButton(onClick = { showHadithModal = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Book,
-                                contentDescription = "الحديث الشريف",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-
-                        IconButton(onClick = { showCreatorSupportModal = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Favorite,
-                                contentDescription = "دعم صاحب التطبيق",
-                                tint = SoftGold
-                            )
-                        }
-
-                        // Simple Sun / Moon Light-Dark Theme Toggle (Light Mode default)
-                        IconButton(onClick = { viewModel.toggleDarkTheme() }) {
-                            Icon(
-                                imageVector = if (settings.isDarkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
-                                contentDescription = if (settings.isDarkTheme) "الوضع النهاري" else "الوضع الليلي",
-                                tint = if (settings.isDarkTheme) SoftGoldBright else SoftGold
-                            )
-                        }
-                    }
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
             }
         },
         floatingActionButton = {
@@ -451,109 +490,140 @@ private fun NoorRootContent(
             }
         },
         bottomBar = {
-            Column {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 0.dp
-                ) {
-                    NoorTab.entries.forEach { tab ->
-                        val selected = activeTab == tab
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { activeTab = tab },
-                            alwaysShowLabel = true,
-                            icon = {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    if (selected) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(width = 20.dp, height = 3.dp)
-                                                .clip(RoundedCornerShape(2.dp))
-                                                .background(MaterialTheme.colorScheme.primary)
+            if (!hideScaffoldChrome) {
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp
+                    ) {
+                        NoorTab.entries.forEach { tab ->
+                            val selected = activeTab == tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { activeTab = tab },
+                                alwaysShowLabel = true,
+                                icon = {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        if (selected) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(width = 20.dp, height = 3.dp)
+                                                    .clip(RoundedCornerShape(2.dp))
+                                                    .background(MaterialTheme.colorScheme.primary)
+                                            )
+                                        } else {
+                                            Box(modifier = Modifier.height(3.dp))
+                                        }
+                                        Icon(
+                                            imageVector = tab.icon,
+                                            contentDescription = tab.labelAr,
+                                            modifier = Modifier.size(21.dp)
                                         )
-                                    } else {
-                                        Box(modifier = Modifier.height(3.dp))
                                     }
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = tab.labelAr,
-                                        modifier = Modifier.size(21.dp)
+                                },
+                                label = {
+                                    Text(
+                                        text = tab.labelAr,
+                                        maxLines = 1,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     )
-                                }
-                            },
-                            label = {
-                                Text(
-                                    text = tab.labelAr,
-                                    maxLines = 1,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        )
+                        }
                     }
                 }
             }
         }
     ) { innerPadding ->
         val activePageSkin = NoorSkinsCatalog.getPageCoverSkin(missionsState.equippedPageSkinId)
-        PageCoverFrame(
-            skin = activePageSkin,
-            isDarkTheme = settings.isDarkTheme,
-            onOpenPageSkins = { openMissionsSection("page_skins") },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            when (activeTab) {
-                NoorTab.HOME -> HomeScreen(
+
+        if (hideScaffoldChrome) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                QuranScreen(
                     viewModel = viewModel,
-                    onNavigateTab = { activeTab = it },
-                    onOpenMissions = { openMissionsSection("missions") },
-                    onOpenHadith = { showHadithModal = true },
-                    onOpenCreatorSupport = { showCreatorSupportModal = true },
-                    onOpenMorningEveningAdhkar = { openMorningEveningAdhkar() },
-                    onOpenPostPrayerAdhkar = { prayer -> openPostPrayer(prayer) },
-                    onOpenSurah = { surahNum -> openSurah(surahNum) }
-                )
-                NoorTab.ADHKAR -> DhikrScreen(
-                    viewModel = viewModel,
-                    onOpenMissions = { openMissionsSection("missions") },
-                    onOpenTasbihSkinsStore = { openMissionsSection("tasbih_skins") },
-                    requestedSectionMode = requestedDhikrMode,
-                    requestedPostPrayer = requestedPostPrayer,
-                    requestKey = dhikrRequestKey
-                )
-                NoorTab.DUA -> DuaScreen(
-                    viewModel = viewModel,
-                    requestedCategory = requestedDuaCategory,
-                    requestKey = duaRequestKey
-                )
-                NoorTab.QURAN -> QuranScreen(
-                    viewModel = viewModel,
-                    onOpenPageSkins = { openMissionsSection("page_skins") },
+                    onOpenPageSkins = { openStoreSection("page_skins") },
+                    onOpenStore = { openStoreSection("tasbih_skins") },
+                    onSelectAppTab = { tab ->
+                        isQuranReadingFullscreen = false
+                        activeTab = tab
+                    },
+                    onReadingModeChanged = { isReading ->
+                        isQuranReadingFullscreen = isReading
+                    },
                     requestedSurahNumber = requestedSurah,
                     requestKey = quranRequestKey
                 )
-                NoorTab.PRAYER -> PrayerTimesScreen(
-                    viewModel = viewModel,
-                    onOpenPostPrayerAdhkar = { prayer -> openPostPrayer(prayer) }
-                )
-                NoorTab.SETTINGS -> SettingsScreen(
-                    viewModel = viewModel,
-                    onOpenHadith = { showHadithModal = true },
-                    onOpenCreatorSupport = { showCreatorSupportModal = true }
-                )
+            }
+        } else {
+            PageCoverFrame(
+                skin = activePageSkin,
+                isDarkTheme = settings.isDarkTheme,
+                onOpenPageSkins = { openStoreSection("page_skins") },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                when (activeTab) {
+                    NoorTab.HOME -> HomeScreen(
+                        viewModel = viewModel,
+                        onNavigateTab = { activeTab = it },
+                        onOpenMissions = { openMissionsModal() },
+                        onOpenStore = { openStoreSection("tasbih_skins") },
+                        onOpenHadith = { showHadithModal = true },
+                        onOpenCreatorSupport = { showCreatorSupportModal = true },
+                        onOpenMorningEveningAdhkar = { openMorningEveningAdhkar() },
+                        onOpenPostPrayerAdhkar = { prayer -> openPostPrayer(prayer) },
+                        onOpenSurah = { surahNum -> openSurah(surahNum) }
+                    )
+                    NoorTab.ADHKAR -> DhikrScreen(
+                        viewModel = viewModel,
+                        onOpenMissions = { openMissionsModal() },
+                        onOpenTasbihSkinsStore = { openStoreSection("tasbih_skins") },
+                        requestedSectionMode = requestedDhikrMode,
+                        requestedPostPrayer = requestedPostPrayer,
+                        requestKey = dhikrRequestKey
+                    )
+                    NoorTab.DUA -> DuaScreen(
+                        viewModel = viewModel,
+                        requestedCategory = requestedDuaCategory,
+                        requestKey = duaRequestKey
+                    )
+                    NoorTab.QURAN -> QuranScreen(
+                        viewModel = viewModel,
+                        onOpenPageSkins = { openStoreSection("page_skins") },
+                        onOpenStore = { openStoreSection("tasbih_skins") },
+                        onSelectAppTab = { tab ->
+                            isQuranReadingFullscreen = false
+                            activeTab = tab
+                        },
+                        onReadingModeChanged = { isReading ->
+                            isQuranReadingFullscreen = isReading
+                        },
+                        requestedSurahNumber = requestedSurah,
+                        requestKey = quranRequestKey
+                    )
+                    NoorTab.PRAYER -> PrayerTimesScreen(
+                        viewModel = viewModel,
+                        onOpenPostPrayerAdhkar = { prayer -> openPostPrayer(prayer) }
+                    )
+                    NoorTab.SETTINGS -> SettingsScreen(
+                        viewModel = viewModel,
+                        onOpenHadith = { showHadithModal = true },
+                        onOpenCreatorSupport = { showCreatorSupportModal = true }
+                    )
+                }
             }
         }
     }
