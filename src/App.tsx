@@ -20,6 +20,7 @@ import {
   SUPPORTED_CITIES,
 } from './data/islamicContent';
 import {
+  DEFAULT_TAP_SOUND_ID,
   SECRET_POINTS_AMOUNT,
   TASBIH_PHRASES,
   getPageCoverSkin,
@@ -37,6 +38,7 @@ import { SettingsView } from './components/SettingsView';
 import { SplashScreen } from './components/SplashScreen';
 import { StoreSection, StoreView } from './components/StoreView';
 import { CategoryAudioState, isolatedAudioEngine } from './utils/audioManager';
+import { playTasbihTapSound } from './utils/tasbihTapSound';
 import {
   DAILY_MISSIONS,
   ENCOURAGING_MESSAGES_AR,
@@ -44,12 +46,14 @@ import {
   advanceTasbihTap,
   awardSunnahChallengeBonus,
   equipPageCoverSkin,
+  equipTapSound,
   equipTasbihSkin,
   grantSecretPoints,
   normalizeMissionsForDate,
   toggleMissionPaused,
   unlockPageCoverSkin,
   unlockStoreAudioItem,
+  unlockTapSound,
   unlockTasbihSkin,
 } from './utils/missions';
 import {
@@ -90,6 +94,7 @@ import {
   SunnahChallengeState,
   TasbihSkinDefinition,
   TasbihState,
+  TasbihTapSoundDefinition,
 } from './types/noor';
 
 const BOTTOM_NAV_ITEMS: Array<{
@@ -502,6 +507,9 @@ export default function App() {
   );
 
   const handleIncrementDhikr = (id: string) => {
+    const existing = adhkar.find((d) => d.id === id);
+    const willComplete = existing ? existing.currentCount + 1 === existing.customTarget : false;
+    playTasbihTapSound(missionsState.equippedTapSoundId, willComplete);
     setAdhkar((prev) => {
       const next = prev.map((d) =>
         d.id === id
@@ -525,6 +533,10 @@ export default function App() {
     }
     const def = DAILY_MISSIONS.find((m) => m.id === missionId);
     if (!def) return;
+    if (def.kind === 'dhikr') {
+      const currentProgress = missionsState.progressByMissionId[missionId] ?? 0;
+      playTasbihTapSound(missionsState.equippedTapSoundId, currentProgress + 1 === def.targetCount);
+    }
     if (def.linkedDhikrId) {
       setAdhkar((prev) => {
         const next = prev.map((d) =>
@@ -585,6 +597,38 @@ export default function App() {
     showToast('تم تفعيل غلاف الصفحات.');
   };
 
+  const handleUnlockTapSound = (sound: TasbihTapSoundDefinition) => {
+    setMissionsState((prev) => {
+      const result = unlockTapSound(prev, sound);
+      noorStorage.saveMissions(result.nextState);
+      showToast(result.messageAr);
+      if (result.ok && sound.id !== 'tap_silent') {
+        playTasbihTapSound(sound.id, false);
+      }
+      return result.nextState;
+    });
+  };
+
+  const handleEquipTapSound = (soundId: string) => {
+    setMissionsState((prev) => {
+      const next = equipTapSound(prev, soundId);
+      noorStorage.saveMissions(next);
+      return next;
+    });
+    if (soundId === 'tap_silent') {
+      showToast('تم كتم صوت نقرة التسبيح.');
+    } else {
+      playTasbihTapSound(soundId, false);
+      showToast('تم تفعيل صوت التسبيح.');
+    }
+  };
+
+  const handleToggleMuteTapSound = () => {
+    const current = missionsState.equippedTapSoundId;
+    const next = current === 'tap_silent' ? DEFAULT_TAP_SOUND_ID : 'tap_silent';
+    handleEquipTapSound(next);
+  };
+
   const handleSecretCodeEntered = useCallback(() => {
     setMissionsState((prev) => {
       const next = grantSecretPoints(prev, SECRET_POINTS_AMOUNT);
@@ -595,25 +639,20 @@ export default function App() {
   }, [showToast]);
 
   const handleTasbihTap = () => {
-    let completedMode: 33 | 99 | null = null;
-    setTasbihState((prev) => {
-      const { nextState, completedRoundMode } = advanceTasbihTap(prev);
-      completedMode = completedRoundMode;
-      noorStorage.saveTasbih(nextState);
-      return nextState;
-    });
+    const { nextState, completedRoundMode } = advanceTasbihTap(tasbihState);
+    playTasbihTapSound(missionsState.equippedTapSoundId, completedRoundMode !== null);
+    setTasbihState(nextState);
+    noorStorage.saveTasbih(nextState);
     recordDhikrStat();
     const activePhrase = TASBIH_PHRASES.find((p) => p.id === tasbihState.activePhraseId);
     if (activePhrase?.linkedMissionId) {
       advanceLinkedMission(activePhrase.linkedMissionId);
     }
-    window.setTimeout(() => {
-      if (completedMode === 99) {
-        showToast('ما شاء الله! أتممت دورة ٩٩ تسبيحة وعاد العداد للصفر.');
-      } else if (completedMode === 33) {
-        showToast('تقبل الله ذكرك! أتممت ٣٣ تسبيحة وعاد العداد للصفر.');
-      }
-    }, 0);
+    if (completedRoundMode === 99) {
+      showToast('ما شاء الله! أتممت دورة ٩٩ تسبيحة وعاد العداد للصفر.');
+    } else if (completedRoundMode === 33) {
+      showToast('تقبل الله ذكرك! أتممت ٣٣ تسبيحة وعاد العداد للصفر.');
+    }
   };
 
   const handleChangeTasbihMode = (mode: 33 | 99) => {
@@ -798,6 +837,15 @@ export default function App() {
   ) => {
     const todayIso = getLocalDateIso();
     const key = postPrayerProgressKey(prayer, item.id);
+    const existingBase =
+      postPrayerProgress.dateIso === todayIso ? postPrayerProgress.countsByPrayerAndId : {};
+    const currentCount = existingBase[key] ?? 0;
+    if (currentCount < item.resolvedTarget) {
+      playTasbihTapSound(
+        missionsState.equippedTapSoundId,
+        currentCount + 1 >= item.resolvedTarget
+      );
+    }
     setPostPrayerProgress((prev) => {
       const base = prev.dateIso === todayIso ? prev.countsByPrayerAndId : {};
       const curr = base[key] ?? 0;
@@ -1179,6 +1227,8 @@ export default function App() {
                 onResetTasbih={handleResetTasbih}
                 onEquipTasbihSkin={handleEquipTasbihSkin}
                 onOpenTasbihSkinsStore={() => openStoreSection('tasbih_skins')}
+                onToggleMuteTapSound={handleToggleMuteTapSound}
+                onOpenTapSoundsStore={() => openStoreSection('tap_sounds')}
                 onTestReminder={() => {
                   if ('Notification' in window && Notification.permission === 'default') {
                     Notification.requestPermission().finally(() => triggerDhikrReminder(true));
@@ -1230,6 +1280,8 @@ export default function App() {
                 onEquipTasbihSkin={handleEquipTasbihSkin}
                 onUnlockPageSkin={handleUnlockPageSkin}
                 onEquipPageSkin={handleEquipPageSkin}
+                onUnlockTapSound={handleUnlockTapSound}
+                onEquipTapSound={handleEquipTapSound}
                 onPlayAudio={handlePlayIsolatedAudio}
                 onStopAudio={() => isolatedAudioEngine.stop(setAudioState)}
               />

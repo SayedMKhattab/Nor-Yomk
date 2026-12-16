@@ -102,6 +102,8 @@ data class MissionsState(
     val equippedTasbihSkinId: String = DEFAULT_TASBIH_SKIN_ID,
     val unlockedPageSkinIds: List<String> = listOf(DEFAULT_PAGE_SKIN_ID),
     val equippedPageSkinId: String = DEFAULT_PAGE_SKIN_ID,
+    val unlockedTapSoundIds: List<String> = listOf(DEFAULT_TAP_SOUND_ID, "tap_silent"),
+    val equippedTapSoundId: String = DEFAULT_TAP_SOUND_ID,
     val tasbihMode: Int = 33,
     val tasbihCount: Int = 0,
     val tasbihRounds33: Int = 0,
@@ -295,7 +297,10 @@ object NoorMissionsCatalog {
 }
 
 class MissionsDataStore(private val context: Context) {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
     private val mutex = Mutex()
     private val stateKey = stringPreferencesKey("missions_state_json")
 
@@ -320,17 +325,26 @@ class MissionsDataStore(private val context: Context) {
             state.currentStreak.coerceAtLeast(1)
         }
         val nextBest = maxOf(state.bestStreak.coerceAtLeast(1), nextStreak)
+        val safeTapSounds = (listOf(DEFAULT_TAP_SOUND_ID, "tap_silent") + state.unlockedTapSoundIds).distinct()
+        val safeEquippedTap = state.equippedTapSoundId.ifBlank { DEFAULT_TAP_SOUND_ID }
 
         return if (state.lastResetDate == todayStr && !streakChanged) {
-            state
+            state.copy(
+                unlockedTapSoundIds = safeTapSounds,
+                equippedTapSoundId = safeEquippedTap
+            )
         } else if (state.lastResetDate == todayStr) {
             state.copy(
+                unlockedTapSoundIds = safeTapSounds,
+                equippedTapSoundId = safeEquippedTap,
                 currentStreak = nextStreak,
                 bestStreak = nextBest,
                 lastStreakDate = todayStr
             )
         } else {
             state.copy(
+                unlockedTapSoundIds = safeTapSounds,
+                equippedTapSoundId = safeEquippedTap,
                 lastResetDate = todayStr,
                 progressByMissionId = emptyMap(),
                 awardedMissionIdsToday = emptyList(),
@@ -581,6 +595,40 @@ class MissionsDataStore(private val context: Context) {
             val owned = (state.unlockedPageSkinIds + DEFAULT_PAGE_SKIN_ID).distinct()
             if (owned.contains(skinId)) {
                 saveLocked(state.copy(unlockedPageSkinIds = owned, equippedPageSkinId = skinId))
+            }
+        }
+    }
+
+    suspend fun unlockTapSound(sound: TasbihTapSoundDefinition): Pair<Boolean, String> {
+        return mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            val owned = (listOf(DEFAULT_TAP_SOUND_ID, "tap_silent") + state.unlockedTapSoundIds).distinct()
+            if (owned.contains(sound.id) || sound.costPoints == 0) {
+                val updatedOwned = (owned + sound.id).distinct()
+                saveLocked(state.copy(unlockedTapSoundIds = updatedOwned, equippedTapSoundId = sound.id))
+                return@withLock true to "تم تفعيل صوت التسبيح \"${sound.nameAr}\"."
+            }
+            if (state.pointsBalance < sound.costPoints) {
+                val missing = sound.costPoints - state.pointsBalance
+                return@withLock false to "رصيد النقاط غير كافٍ، ينقصك $missing نقطة."
+            }
+            saveLocked(
+                state.copy(
+                    pointsBalance = state.pointsBalance - sound.costPoints,
+                    unlockedTapSoundIds = (owned + sound.id).distinct(),
+                    equippedTapSoundId = sound.id
+                )
+            )
+            true to "تم شراء وتفعيل صوت \"${sound.nameAr}\" بنجاح!"
+        }
+    }
+
+    suspend fun equipTapSound(soundId: String) {
+        mutex.withLock {
+            val state = normalizeForToday(stateFlow.first())
+            val owned = (listOf(DEFAULT_TAP_SOUND_ID, "tap_silent") + state.unlockedTapSoundIds).distinct()
+            if (owned.contains(soundId)) {
+                saveLocked(state.copy(unlockedTapSoundIds = owned, equippedTapSoundId = soundId))
             }
         }
     }

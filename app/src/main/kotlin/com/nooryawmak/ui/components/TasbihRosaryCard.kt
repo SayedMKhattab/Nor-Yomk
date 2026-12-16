@@ -19,6 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Button
@@ -45,6 +47,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.nooryawmak.data.local.prefs.DEFAULT_TAP_SOUND_ID
 import com.nooryawmak.data.local.prefs.NoorSkinsCatalog
 import com.nooryawmak.data.local.prefs.TasbihSkinDefinition
 import com.nooryawmak.ui.theme.NoorSurfaceCard
@@ -233,10 +236,15 @@ fun TasbihRosaryCard(
     onChangePhrase: (String) -> Unit,
     onResetCurrent: () -> Unit,
     onEquipSkin: (String) -> Unit,
-    onOpenSkinsStore: () -> Unit
+    onOpenSkinsStore: () -> Unit,
+    equippedTapSoundId: String = DEFAULT_TAP_SOUND_ID,
+    onToggleMuteTapSound: () -> Unit = {},
+    onOpenTapSoundsStore: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
     val skin = NoorSkinsCatalog.getTasbihSkin(equippedSkinId)
+    val tapSoundProfile = NoorSkinsCatalog.getTapSoundProfile(equippedTapSoundId)
+    val isTapMuted = tapSoundProfile.id == "tap_silent"
     val activePhrase = NoorSkinsCatalog.tasbihPhrases.firstOrNull { it.id == activePhraseId }
         ?: NoorSkinsCatalog.tasbihPhrases.first()
     val target = if (mode == 99) 99 else 33
@@ -292,6 +300,48 @@ fun TasbihRosaryCard(
                     label = { Text("سبحة 99 (ثم يعود لصفر)") },
                     modifier = Modifier.weight(1f)
                 )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onToggleMuteTapSound() }
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isTapMuted) Icons.AutoMirrored.Rounded.VolumeOff
+                            else Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = "صوت نقرة التسبيح",
+                            tint = if (isTapMuted) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (isTapMuted) "صوت التسبيح مكتوم (اضغط للتشغيل)"
+                            else "الصوت: ${tapSoundProfile.nameAr}",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1
+                        )
+                    }
+                    OutlinedButton(onClick = onOpenTapSoundsStore) {
+                        Text("أصوات التسبيح", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
             }
 
             Row(

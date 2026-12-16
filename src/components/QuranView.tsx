@@ -183,8 +183,16 @@ export const QuranView: React.FC<QuranViewProps> = ({
     [allSlides, onSurahOpened]
   );
 
+  const lastHandledRequestKeyRef = useRef<number | null>(null);
+
   useEffect(() => {
-    if (pendingSurahRequest && pendingSurahRequest.surahNumber > 0 && allSlides.length > 0) {
+    if (
+      pendingSurahRequest &&
+      pendingSurahRequest.surahNumber > 0 &&
+      pendingSurahRequest.key !== lastHandledRequestKeyRef.current &&
+      allSlides.length > 0
+    ) {
+      lastHandledRequestKeyRef.current = pendingSurahRequest.key;
       openSurah(pendingSurahRequest.surahNumber, 1);
     }
   }, [pendingSurahRequest, allSlides.length, openSurah]);

@@ -69,6 +69,7 @@ fun DhikrScreen(
     viewModel: NoorViewModel,
     onOpenMissions: () -> Unit = {},
     onOpenTasbihSkinsStore: () -> Unit = {},
+    onOpenTapSoundsStore: () -> Unit = {},
     requestedSectionMode: String? = null,
     requestedPostPrayer: PostPrayerKey? = null,
     requestKey: Int = 0
@@ -318,7 +319,10 @@ fun DhikrScreen(
                     onChangePhrase = { viewModel.setTasbihPhrase(it) },
                     onResetCurrent = { viewModel.resetTasbih() },
                     onEquipSkin = { viewModel.equipTasbihSkin(it) },
-                    onOpenSkinsStore = onOpenTasbihSkinsStore
+                    onOpenSkinsStore = onOpenTasbihSkinsStore,
+                    equippedTapSoundId = missionsState.equippedTapSoundId,
+                    onToggleMuteTapSound = { viewModel.toggleMuteTapSound() },
+                    onOpenTapSoundsStore = onOpenTapSoundsStore
                 )
             }
 

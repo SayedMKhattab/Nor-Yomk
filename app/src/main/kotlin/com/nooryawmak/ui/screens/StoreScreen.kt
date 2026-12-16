@@ -1,6 +1,7 @@
 package com.nooryawmak.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -23,6 +26,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stars
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -79,7 +84,7 @@ fun StoreScreen(
     var activeSection by remember { mutableStateOf(requestedSection) }
 
     LaunchedEffect(requestKey, requestedSection) {
-        if (requestedSection in listOf("tasbih_skins", "page_skins", "audio_store")) {
+        if (requestedSection in listOf("tasbih_skins", "page_skins", "tap_sounds", "audio_store")) {
             activeSection = requestedSection
         }
     }
@@ -89,6 +94,9 @@ fun StoreScreen(
     }
     val ownedPageCount = NoorSkinsCatalog.pageCoverSkins.count {
         it.costPoints == 0 || missionsState.unlockedPageSkinIds.contains(it.id)
+    }
+    val ownedTapSoundsCount = NoorSkinsCatalog.tapSoundProfiles.count {
+        it.costPoints == 0 || missionsState.unlockedTapSoundIds.contains(it.id)
     }
 
     Scaffold(
@@ -166,7 +174,7 @@ fun StoreScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Text(
-                                        text = "${ownedTasbihCount + ownedPageCount} / ${NoorSkinsCatalog.tasbihSkins.size + NoorSkinsCatalog.pageCoverSkins.size}",
+                                        text = "${ownedTasbihCount + ownedPageCount + ownedTapSoundsCount} / ${NoorSkinsCatalog.tasbihSkins.size + NoorSkinsCatalog.pageCoverSkins.size + NoorSkinsCatalog.tapSoundProfiles.size}",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = SoftGold,
                                         fontWeight = FontWeight.Bold
@@ -180,7 +188,7 @@ fun StoreScreen(
                             }
                         }
                         Text(
-                            text = "استبدل نقاطك بأسكنات السبحة الكريمة وأغلفة المصحف المزخرفة والتسجيلات الصوتية.",
+                            text = "استبدل نقاطك بأسكنات السبحة الكريمة وأغلفة المصحف المزخرفة وأصوات التسبيح الهادئة.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = IvoryCanvas.copy(alpha = 0.9f)
                         )
@@ -188,32 +196,37 @@ fun StoreScreen(
                 }
             }
 
-            // 3 Standalone Store Category Chips
+            // 4 Standalone Store Category Chips (scrollable so labels never truncate)
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
                         selected = activeSection == "tasbih_skins",
                         onClick = { activeSection = "tasbih_skins" },
                         leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("السبح (${NoorSkinsCatalog.tasbihSkins.size})", maxLines = 1) },
-                        modifier = Modifier.weight(1f)
+                        label = { Text("السبح (${NoorSkinsCatalog.tasbihSkins.size})", maxLines = 1) }
                     )
                     FilterChip(
                         selected = activeSection == "page_skins",
                         onClick = { activeSection = "page_skins" },
                         leadingIcon = { Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("الأغلفة (${NoorSkinsCatalog.pageCoverSkins.size})", maxLines = 1) },
-                        modifier = Modifier.weight(1f)
+                        label = { Text("الأغلفة (${NoorSkinsCatalog.pageCoverSkins.size})", maxLines = 1) }
+                    )
+                    FilterChip(
+                        selected = activeSection == "tap_sounds",
+                        onClick = { activeSection = "tap_sounds" },
+                        leadingIcon = { Icon(Icons.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("أصوات التسبيح (${NoorSkinsCatalog.tapSoundProfiles.size})", maxLines = 1) }
                     )
                     FilterChip(
                         selected = activeSection == "audio_store",
                         onClick = { activeSection = "audio_store" },
                         leadingIcon = { Icon(Icons.Rounded.Headphones, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("الأصوات", maxLines = 1) },
-                        modifier = Modifier.weight(1f)
+                        label = { Text("التلاوات والأدعية", maxLines = 1) }
                     )
                 }
             }
@@ -433,6 +446,127 @@ fun StoreScreen(
                                         if (canAfford) "شراء مقابل ${formatStorePoints(skin.costPoints)} نقطة"
                                         else "ينقصك ${formatStorePoints(skin.costPoints - missionsState.pointsBalance)} نقطة"
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (activeSection == "tap_sounds") {
+                item {
+                    NoorSurfaceCard(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
+                        contentPadding = 14.dp
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "متجر أصوات التسبيح والاستغفار ($ownedTapSoundsCount/${NoorSkinsCatalog.tapSoundProfiles.size} مملوك)",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "أصوات خفيفة وهادئة غير مزعجة ترافق كل تسبيحة واستغفار، مع خيار كتم الصوت تماماً مجاناً.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                items(NoorSkinsCatalog.tapSoundProfiles, key = { it.id }) { sound ->
+                    val owned = sound.costPoints == 0 || missionsState.unlockedTapSoundIds.contains(sound.id)
+                    val equipped = missionsState.equippedTapSoundId == sound.id
+                    val canAfford = missionsState.pointsBalance >= sound.costPoints
+
+                    NoorSurfaceCard(
+                        borderColor = if (equipped) MaterialTheme.colorScheme.primary
+                        else if (owned) SoftGold.copy(alpha = 0.55f)
+                        else MaterialTheme.colorScheme.outline
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (sound.id == "tap_silent") Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                                        contentDescription = null,
+                                        tint = if (equipped) MaterialTheme.colorScheme.primary else SoftGold
+                                    )
+                                    Column {
+                                        Text(sound.characterAr, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        Text(sound.nameAr, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (equipped) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.secondaryContainer
+                                ) {
+                                    Text(
+                                        text = when {
+                                            equipped -> "مُفعّل ✓"
+                                            sound.costPoints == 0 -> "مجاني"
+                                            owned -> "مملوك"
+                                            else -> "${formatStorePoints(sound.costPoints)} نقطة"
+                                        },
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = sound.descriptionAr,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (sound.id != "tap_silent") {
+                                    OutlinedButton(
+                                        onClick = { viewModel.previewTapSound(sound.id) }
+                                    ) {
+                                        Icon(Icons.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("معاينة")
+                                    }
+                                }
+                                if (equipped) {
+                                    OutlinedButton(
+                                        enabled = false,
+                                        onClick = {},
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("مُفعّل حالياً")
+                                    }
+                                } else if (owned) {
+                                    Button(
+                                        onClick = { viewModel.equipTapSound(sound.id) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("تفعيل الصوت")
+                                    }
+                                } else {
+                                    Button(
+                                        enabled = canAfford,
+                                        onClick = { viewModel.unlockTapSound(sound) },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = EmeraldDeep,
+                                            contentColor = IvoryCanvas
+                                        ),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            if (canAfford) "شراء مقابل ${formatStorePoints(sound.costPoints)} نقطة"
+                                            else "ينقصك ${formatStorePoints(sound.costPoints - missionsState.pointsBalance)} نقطة"
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -36,6 +36,11 @@ export interface CategoryAudioState {
 
 class IsolatedAudioEngine {
   private audio: HTMLAudioElement | null = null;
+  private audioCtx: AudioContext | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
+  private sourceNode: MediaElementAudioSourceNode | null = null;
+  private gainNode: GainNode | null = null;
+
   // Strictly isolated audio URLs per category (never mixed!)
   private userFiles: Record<AudioCategory, Map<string, string>> = {
     adhan: new Map([['adhan_main.mp3', '/audio/adhan/adhan_main.mp3']]),
@@ -60,6 +65,71 @@ class IsolatedAudioEngine {
       ['dua_yunus_01.mp3', '/audio/dua/dua_yunus_01.mp3'],
     ]),
   };
+
+  private gainForCategory(category: AudioCategory): number {
+    switch (category) {
+      case 'adhan':
+        return 2.3;
+      case 'adhkar':
+      case 'dua':
+        return 1.95;
+      case 'quran':
+      default:
+        return 1.55;
+    }
+  }
+
+  private ensureBoosterGraph(el: HTMLAudioElement, category: AudioCategory): void {
+    try {
+      if (typeof window === 'undefined') return;
+      const Ctor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) return;
+      if (!this.audioCtx) {
+        this.audioCtx = new Ctor();
+      }
+      if (this.audioCtx.state === 'suspended') {
+        this.audioCtx.resume().catch(() => {});
+      }
+      if (!this.compressor) {
+        const comp = this.audioCtx.createDynamicsCompressor();
+        comp.threshold.value = -4;
+        comp.knee.value = 6;
+        comp.ratio.value = 12;
+        comp.attack.value = 0.003;
+        comp.release.value = 0.15;
+        comp.connect(this.audioCtx.destination);
+        this.compressor = comp;
+      }
+
+      this.disconnectActiveNodes();
+      const source = this.audioCtx.createMediaElementSource(el);
+      const gain = this.audioCtx.createGain();
+      gain.gain.value = this.gainForCategory(category);
+      source.connect(gain);
+      gain.connect(this.compressor);
+      this.sourceNode = source;
+      this.gainNode = gain;
+    } catch {
+      // Fallback safely to native <audio> playback if Web Audio routing is restricted
+    }
+  }
+
+  private disconnectActiveNodes(): void {
+    try {
+      this.sourceNode?.disconnect();
+    } catch {
+      // ignore
+    }
+    try {
+      this.gainNode?.disconnect();
+    } catch {
+      // ignore
+    }
+    this.sourceNode = null;
+    this.gainNode = null;
+  }
 
   attachUserFile(category: AudioCategory, fileName: string, file: File): void {
     const prev = this.userFiles[category].get(fileName);
@@ -98,10 +168,15 @@ class IsolatedAudioEngine {
       this.audio.pause();
       this.audio = null;
     }
+    this.disconnectActiveNodes();
 
     const el = new Audio(url);
+    el.volume = 1;
     this.audio = el;
+    this.ensureBoosterGraph(el, category);
+
     el.onended = () => {
+      this.disconnectActiveNodes();
       onStateChange({
         category,
         fileName,
@@ -143,6 +218,7 @@ class IsolatedAudioEngine {
       this.audio.currentTime = 0;
       this.audio = null;
     }
+    this.disconnectActiveNodes();
     onStateChange({
       category: null,
       fileName: '',

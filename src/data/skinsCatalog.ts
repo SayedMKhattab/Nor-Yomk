@@ -1,4 +1,8 @@
-import { PageCoverSkinDefinition, TasbihSkinDefinition } from '../types/noor';
+import {
+  PageCoverSkinDefinition,
+  TasbihSkinDefinition,
+  TasbihTapSoundDefinition,
+} from '../types/noor';
 
 export const SECRET_POINTS_CODE = '1622005';
 export const SECRET_POINTS_AMOUNT = 1_000_000;
@@ -489,6 +493,67 @@ export const PAGE_COVER_SKINS: PageCoverSkinDefinition[] = [
   },
 ];
 
+export const DEFAULT_TAP_SOUND_ID = 'tap_wood_soft';
+
+export const TAP_SOUND_PROFILES: TasbihTapSoundDefinition[] = [
+  {
+    id: 'tap_wood_soft',
+    nameAr: 'نقرة خشب عود ناعمة',
+    characterAr: 'افتراضي · دافئ وهادئ',
+    descriptionAr: 'صوت تلامس خرز خشب العود الطبيعي بدرجة خفيفة ومريحة للسمع عند التسبيح والاستغفار.',
+    costPoints: 0,
+  },
+  {
+    id: 'tap_sandalwood',
+    nameAr: 'نغمة صندل عميقة',
+    characterAr: 'خشبي عميق',
+    descriptionAr: 'رنين خشب الصندل الخافت مثالي لجلسات الاستغفار الطويلة والتهجد بدون إزعاج.',
+    costPoints: 40,
+  },
+  {
+    id: 'tap_crystal_whisper',
+    nameAr: 'همسة بلور لطيفة',
+    characterAr: 'بلوري ناعم',
+    descriptionAr: 'لمسة بلورية هادئة بنغمة صافية مخفّضة تمنح إحساساً روحانياً لطيفاً.',
+    costPoints: 80,
+  },
+  {
+    id: 'tap_water_drop',
+    nameAr: 'قطرة ماء صافية',
+    characterAr: 'طبيعي هادئ',
+    descriptionAr: 'صوت قطرة ندى رقيقة متصاعدة برفق، مريحة ومهدئة للأعصاب أثناء الذكر.',
+    costPoints: 120,
+  },
+  {
+    id: 'tap_silk_brush',
+    nameAr: 'حفيف حرير خافت',
+    characterAr: 'فائق الهدوء',
+    descriptionAr: 'أخف نقرة همسية ممكنة تحاكي انزلاق الخيط الحريري دون أي ضجيج.',
+    costPoints: 160,
+  },
+  {
+    id: 'tap_amber_clink',
+    nameAr: 'خرزة كهرمان دافئة',
+    characterAr: 'حجري متوازن',
+    descriptionAr: 'نقرة حجر كهرمان ناعمة ومتوازنة تعطي إيقاعاً واضحاً ومحبباً.',
+    costPoints: 220,
+  },
+  {
+    id: 'tap_olive_stone',
+    nameAr: 'نوى الزيتون الطبيعي',
+    characterAr: 'تقليدي أصيل',
+    descriptionAr: 'نغمة مستديرة طبيعية تحاكي سبحة نوى الزيتون التراثية.',
+    costPoints: 280,
+  },
+  {
+    id: 'tap_silent',
+    nameAr: 'صامت (بدون صوت نقرة)',
+    characterAr: 'اهتزاز فقط',
+    descriptionAr: 'كتم صوت ضغطة التسبيح والاستغفار تماماً عند الرغبة في الهدوء التام.',
+    costPoints: 0,
+  },
+];
+
 export function getTasbihSkin(id?: string | null): TasbihSkinDefinition {
   return TASBIH_SKINS.find((s) => s.id === id) ?? TASBIH_SKINS[0];
 }
@@ -496,3 +561,8 @@ export function getTasbihSkin(id?: string | null): TasbihSkinDefinition {
 export function getPageCoverSkin(id?: string | null): PageCoverSkinDefinition {
   return PAGE_COVER_SKINS.find((s) => s.id === id) ?? PAGE_COVER_SKINS[0];
 }
+
+export function getTapSoundProfile(id?: string | null): TasbihTapSoundDefinition {
+  return TAP_SOUND_PROFILES.find((t) => t.id === id) ?? TAP_SOUND_PROFILES[0];
+}
+

@@ -244,6 +244,14 @@ export interface PageCoverSkinDefinition {
   mushafPaperDark: string;
 }
 
+export interface TasbihTapSoundDefinition {
+  id: string;
+  nameAr: string;
+  characterAr: string;
+  descriptionAr: string;
+  costPoints: number;
+}
+
 export interface MissionsState {
   lastResetDate: string;
   progressByMissionId: Record<string, number>;
@@ -257,6 +265,8 @@ export interface MissionsState {
   equippedTasbihSkinId: string;
   unlockedPageSkinIds: string[];
   equippedPageSkinId: string;
+  unlockedTapSoundIds?: string[];
+  equippedTapSoundId?: string;
   completedHistory: MissionHistoryEntry[];
   currentStreak: number;
   bestStreak: number;

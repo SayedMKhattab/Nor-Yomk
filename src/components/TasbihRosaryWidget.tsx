@@ -1,6 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Palette, RotateCcw, Sparkles } from 'lucide-react';
-import { TASBIH_PHRASES, TASBIH_SKINS, getTasbihSkin } from '../data/skinsCatalog';
+import { Palette, RotateCcw, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import {
+  DEFAULT_TAP_SOUND_ID,
+  TASBIH_PHRASES,
+  TASBIH_SKINS,
+  getTapSoundProfile,
+  getTasbihSkin,
+} from '../data/skinsCatalog';
 import { NoorAppSettings, TasbihSkinDefinition, TasbihState } from '../types/noor';
 
 interface TasbihRosaryWidgetProps {
@@ -14,6 +20,9 @@ interface TasbihRosaryWidgetProps {
   onResetCurrent: () => void;
   onEquipSkin: (skinId: string) => void;
   onOpenSkinsStore: () => void;
+  equippedTapSoundId?: string;
+  onToggleMuteTapSound?: () => void;
+  onOpenTapSoundsStore?: () => void;
 }
 
 function triggerBeadHaptic() {
@@ -137,9 +146,17 @@ export const TasbihRosaryWidget: React.FC<TasbihRosaryWidgetProps> = ({
   onResetCurrent,
   onEquipSkin,
   onOpenSkinsStore,
+  equippedTapSoundId = DEFAULT_TAP_SOUND_ID,
+  onToggleMuteTapSound,
+  onOpenTapSoundsStore,
 }) => {
   const [pulseBead, setPulseBead] = useState(false);
   const skin = useMemo(() => getTasbihSkin(equippedSkinId), [equippedSkinId]);
+  const tapSoundProfile = useMemo(
+    () => getTapSoundProfile(equippedTapSoundId),
+    [equippedTapSoundId]
+  );
+  const isTapMuted = tapSoundProfile.id === 'tap_silent';
   const activePhrase =
     TASBIH_PHRASES.find((p) => p.id === tasbih.activePhraseId) ?? TASBIH_PHRASES[0];
 
@@ -241,6 +258,36 @@ export const TasbihRosaryWidget: React.FC<TasbihRosaryWidgetProps> = ({
             <span>متجر الأسكنات</span>
           </button>
         </div>
+      </div>
+
+      {/* Tap Sound Status & Store Shortcut */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2DAC7] bg-[#FBF8F1] px-3 py-2 dark:border-[#234136] dark:bg-[#0D211A]">
+        <button
+          type="button"
+          onClick={() => onToggleMuteTapSound?.()}
+          className="inline-flex min-h-[36px] items-center gap-2 rounded-lg px-1.5 text-xs font-semibold text-[#14241E] transition-colors hover:text-[#0B3D2E] dark:text-[#F3EFE6] dark:hover:text-[#34B288]"
+        >
+          {isTapMuted ? (
+            <VolumeX className="h-4 w-4 text-[#556960] dark:text-[#A9BEB4]" />
+          ) : (
+            <Volume2 className="h-4 w-4 text-[#135E46] dark:text-[#34B288]" />
+          )}
+          <span>
+            {isTapMuted
+              ? 'صوت التسبيح مكتوم (اضغط للتشغيل)'
+              : `صوت النقرة: ${tapSoundProfile.nameAr}`}
+          </span>
+        </button>
+
+        {onOpenTapSoundsStore && (
+          <button
+            type="button"
+            onClick={onOpenTapSoundsStore}
+            className="min-h-[36px] rounded-lg border border-[#D8CEB8] px-3 text-xs font-bold text-[#0B3D2E] transition-colors hover:bg-[#F3EDE0] dark:border-[#234136] dark:text-[#E2BE62] dark:hover:bg-[#19332A]"
+          >
+            أصوات التسبيح
+          </button>
+        )}
       </div>
 
       {/* Phrase Selector */}

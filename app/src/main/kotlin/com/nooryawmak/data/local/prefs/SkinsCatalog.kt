@@ -6,6 +6,15 @@ const val SECRET_POINTS_CODE = "1622005"
 const val SECRET_POINTS_AMOUNT = 1_000_000
 const val DEFAULT_TASBIH_SKIN_ID = "emerald_classic"
 const val DEFAULT_PAGE_SKIN_ID = "ivory_noor"
+const val DEFAULT_TAP_SOUND_ID = "tap_wood_soft"
+
+data class TasbihTapSoundDefinition(
+    val id: String,
+    val nameAr: String,
+    val characterAr: String,
+    val descriptionAr: String,
+    val costPoints: Int
+)
 
 data class TasbihPhraseOption(
     val id: String,
@@ -521,9 +530,71 @@ object NoorSkinsCatalog {
         )
     )
 
+    val tapSoundProfiles: List<TasbihTapSoundDefinition> = listOf(
+        TasbihTapSoundDefinition(
+            id = "tap_wood_soft",
+            nameAr = "نقرة خشب عود ناعمة",
+            characterAr = "افتراضي · دافئ وهادئ",
+            descriptionAr = "صوت تلامس خرز خشب العود الطبيعي بدرجة خفيفة ومريحة للسمع عند التسبيح والاستغفار.",
+            costPoints = 0
+        ),
+        TasbihTapSoundDefinition(
+            id = "tap_sandalwood",
+            nameAr = "نغمة صندل عميقة",
+            characterAr = "خشبي عميق",
+            descriptionAr = "رنين خشب الصندل الخافت مثالي لجلسات الاستغفار الطويلة والتهجد بدون إزعاج.",
+            costPoints = 40
+        ),
+        TasbihTapSoundDefinition(
+            id = "tap_crystal_whisper",
+            nameAr = "همسة بلور لطيفة",
+            characterAr = "بلوري ناعم",
+            descriptionAr = "لمسة بلورية هادئة بنغمة صافية مخفّضة تمنح إحساساً روحانياً لطيفاً.",
+            costPoints = 80
+        ),
+        TasbihTapSoundDefinition(
+            id = "tap_water_drop",
+            nameAr = "قطرة ماء صافية",
+            characterAr = "طبيعي هادئ",
+            descriptionAr = "صوت قطرة ندى رقيقة متصاعدة برفق، مريحة ومهدئة للأعصاب أثناء الذكر.",
+            costPoints = 120
+        ),
+        TasbihTapSoundDefinition(
+            id = "tap_silk_brush",
+            nameAr = "حفيف حرير خافت",
+            characterAr = "فائق الهدوء",
+            descriptionAr = "أخف نقرة همسية ممكنة تحاكي انزلاق الخيط الحريري دون أي ضجيج.",
+            costPoints = 160
+        ),
+        TasbihTapSoundDefinition(
+            id = "tap_amber_clink",
+            nameAr = "خرزة كهرمان دافئة",
+            characterAr = "حجري متوازن",
+            descriptionAr = "نقرة حجر كهرمان ناعمة ومتوازنة تعطي إيقاعاً واضحاً ومحبباً.",
+            costPoints = 220
+        ),
+        TasbihTapSoundDefinition(
+            id = "tap_olive_stone",
+            nameAr = "نوى الزيتون الطبيعي",
+            characterAr = "تقليدي أصيل",
+            descriptionAr = "نغمة مستديرة طبيعية تحاكي سبحة نوى الزيتون التراثية.",
+            costPoints = 280
+        ),
+        TasbihTapSoundDefinition(
+            id = "tap_silent",
+            nameAr = "صامت (بدون صوت نقرة)",
+            characterAr = "اهتزاز فقط",
+            descriptionAr = "كتم صوت ضغطة التسبيح والاستغفار تماماً عند الرغبة في الهدوء التام.",
+            costPoints = 0
+        )
+    )
+
     fun getTasbihSkin(id: String?): TasbihSkinDefinition =
         tasbihSkins.firstOrNull { it.id == id } ?: tasbihSkins.first()
 
     fun getPageCoverSkin(id: String?): PageCoverSkinDefinition =
         pageCoverSkins.firstOrNull { it.id == id } ?: pageCoverSkins.first()
+
+    fun getTapSoundProfile(id: String?): TasbihTapSoundDefinition =
+        tapSoundProfiles.firstOrNull { it.id == id } ?: tapSoundProfiles.first()
 }

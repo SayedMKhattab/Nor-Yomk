@@ -2,6 +2,7 @@ import { DEFAULT_PRAYER_SETTINGS, INITIAL_ADHKAR, INITIAL_DUAS } from '../data/i
 import {
   DEFAULT_PAGE_SKIN_ID,
   DEFAULT_TASBIH_SKIN_ID,
+  DEFAULT_TAP_SOUND_ID,
 } from '../data/skinsCatalog';
 import {
   DailyStat,
@@ -171,6 +172,9 @@ export const noorStorage = {
     const unlockedPages = Array.isArray(raw.unlockedPageSkinIds)
       ? Array.from(new Set([DEFAULT_PAGE_SKIN_ID, ...raw.unlockedPageSkinIds]))
       : [DEFAULT_PAGE_SKIN_ID];
+    const unlockedTapSounds = Array.isArray(raw.unlockedTapSoundIds)
+      ? Array.from(new Set([DEFAULT_TAP_SOUND_ID, 'tap_silent', ...raw.unlockedTapSoundIds]))
+      : [DEFAULT_TAP_SOUND_ID, 'tap_silent'];
     const merged: MissionsState = {
       ...initial,
       ...raw,
@@ -188,6 +192,11 @@ export const noorStorage = {
         typeof raw.equippedPageSkinId === 'string' && unlockedPages.includes(raw.equippedPageSkinId)
           ? raw.equippedPageSkinId
           : DEFAULT_PAGE_SKIN_ID,
+      unlockedTapSoundIds: unlockedTapSounds,
+      equippedTapSoundId:
+        typeof raw.equippedTapSoundId === 'string' && unlockedTapSounds.includes(raw.equippedTapSoundId)
+          ? raw.equippedTapSoundId
+          : DEFAULT_TAP_SOUND_ID,
       completedHistory: Array.isArray(raw.completedHistory) ? raw.completedHistory : [],
       currentStreak: typeof raw.currentStreak === 'number' ? raw.currentStreak : 1,
       bestStreak: typeof raw.bestStreak === 'number' ? raw.bestStreak : 1,

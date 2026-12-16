@@ -221,8 +221,14 @@ fun PageCoverFrame(
     isDarkTheme: Boolean,
     onOpenPageSkins: () -> Unit,
     modifier: Modifier = Modifier,
+    frameVisible: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
+    if (!frameVisible) {
+        Box(modifier = modifier.fillMaxSize(), content = content)
+        return
+    }
+
     val canvasColor = if (isDarkTheme) skin.canvasDark else skin.canvasLight
     val borderColor = if (isDarkTheme) skin.borderDark else skin.borderLight
     val accentColor = if (isDarkTheme) skin.accentDark else skin.accentLight

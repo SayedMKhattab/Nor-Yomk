@@ -51,6 +51,8 @@ interface DhikrViewProps {
   onResetTasbih: () => void;
   onEquipTasbihSkin: (skinId: string) => void;
   onOpenTasbihSkinsStore: () => void;
+  onToggleMuteTapSound?: () => void;
+  onOpenTapSoundsStore?: () => void;
 }
 
 function triggerHapticTap() {
@@ -88,6 +90,8 @@ export const DhikrView: React.FC<DhikrViewProps> = ({
   onResetTasbih,
   onEquipTasbihSkin,
   onOpenTasbihSkinsStore,
+  onToggleMuteTapSound,
+  onOpenTapSoundsStore,
 }) => {
   const [autoRepeatId, setAutoRepeatId] = useState<string | null>(null);
 
@@ -337,6 +341,9 @@ export const DhikrView: React.FC<DhikrViewProps> = ({
             onResetCurrent={onResetTasbih}
             onEquipSkin={onEquipTasbihSkin}
             onOpenSkinsStore={onOpenTasbihSkinsStore}
+            equippedTapSoundId={missionsState.equippedTapSoundId}
+            onToggleMuteTapSound={onToggleMuteTapSound}
+            onOpenTapSoundsStore={onOpenTapSoundsStore}
           />
 
           {/* Random Dhikr Reminder Engine */}

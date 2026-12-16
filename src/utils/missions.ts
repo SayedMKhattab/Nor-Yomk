@@ -1,6 +1,7 @@
 import {
   DEFAULT_PAGE_SKIN_ID,
   DEFAULT_TASBIH_SKIN_ID,
+  DEFAULT_TAP_SOUND_ID,
   SECRET_POINTS_AMOUNT,
   TASBIH_PHRASES,
 } from '../data/skinsCatalog';
@@ -12,6 +13,7 @@ import {
   PageCoverSkinDefinition,
   TasbihSkinDefinition,
   TasbihState,
+  TasbihTapSoundDefinition,
 } from '../types/noor';
 import { getLocalDateIso } from './prayerTimes';
 
@@ -171,6 +173,8 @@ export function createInitialMissionsState(todayIso: string = getLocalDateIso())
     equippedTasbihSkinId: DEFAULT_TASBIH_SKIN_ID,
     unlockedPageSkinIds: [DEFAULT_PAGE_SKIN_ID],
     equippedPageSkinId: DEFAULT_PAGE_SKIN_ID,
+    unlockedTapSoundIds: [DEFAULT_TAP_SOUND_ID, 'tap_silent'],
+    equippedTapSoundId: DEFAULT_TAP_SOUND_ID,
     completedHistory: [],
     currentStreak: 1,
     bestStreak: 1,
@@ -240,13 +244,28 @@ export function normalizeMissionsForDate(
     nextLastStreakDate = todayIso;
   }
 
+  const safeUnlockedTapSounds = Array.from(
+    new Set([
+      DEFAULT_TAP_SOUND_ID,
+      'tap_silent',
+      ...(state.unlockedTapSoundIds ?? []),
+    ])
+  );
+  const safeEquippedTapSound = state.equippedTapSoundId || DEFAULT_TAP_SOUND_ID;
+
   if (state.lastResetDate === todayIso && state.lastStreakDate === todayIso) {
-    return state;
+    return {
+      ...state,
+      unlockedTapSoundIds: safeUnlockedTapSounds,
+      equippedTapSoundId: safeEquippedTapSound,
+    };
   }
 
   if (state.lastResetDate === todayIso) {
     return {
       ...state,
+      unlockedTapSoundIds: safeUnlockedTapSounds,
+      equippedTapSoundId: safeEquippedTapSound,
       currentStreak: nextStreak,
       bestStreak: nextBest,
       lastStreakDate: nextLastStreakDate,
@@ -255,6 +274,8 @@ export function normalizeMissionsForDate(
 
   return {
     ...state,
+    unlockedTapSoundIds: safeUnlockedTapSounds,
+    equippedTapSoundId: safeEquippedTapSound,
     lastResetDate: todayIso,
     progressByMissionId: {},
     awardedMissionIdsToday: [],
@@ -464,6 +485,58 @@ export function equipPageCoverSkin(state: MissionsState, skinId: string): Missio
   return {
     ...normalized,
     equippedPageSkinId: skinId,
+  };
+}
+
+export function unlockTapSound(
+  state: MissionsState,
+  sound: TasbihTapSoundDefinition
+): { nextState: MissionsState; ok: boolean; messageAr: string } {
+  const normalized = normalizeMissionsForDate(state);
+  const owned = Array.from(
+    new Set([DEFAULT_TAP_SOUND_ID, 'tap_silent', ...(normalized.unlockedTapSoundIds ?? [])])
+  );
+  if (owned.includes(sound.id) || sound.costPoints === 0) {
+    return {
+      nextState: {
+        ...normalized,
+        unlockedTapSoundIds: owned.includes(sound.id) ? owned : [...owned, sound.id],
+        equippedTapSoundId: sound.id,
+      },
+      ok: true,
+      messageAr: `تم تفعيل صوت التسبيح "${sound.nameAr}".`,
+    };
+  }
+  if (normalized.pointsBalance < sound.costPoints) {
+    const missing = sound.costPoints - normalized.pointsBalance;
+    return {
+      nextState: normalized,
+      ok: false,
+      messageAr: `رصيد النقاط غير كافٍ، ينقصك ${missing} نقطة لفتح "${sound.nameAr}".`,
+    };
+  }
+  return {
+    nextState: {
+      ...normalized,
+      pointsBalance: normalized.pointsBalance - sound.costPoints,
+      unlockedTapSoundIds: [...owned, sound.id],
+      equippedTapSoundId: sound.id,
+    },
+    ok: true,
+    messageAr: `تم شراء وتفعيل صوت "${sound.nameAr}" بنجاح!`,
+  };
+}
+
+export function equipTapSound(state: MissionsState, soundId: string): MissionsState {
+  const normalized = normalizeMissionsForDate(state);
+  const owned = Array.from(
+    new Set([DEFAULT_TAP_SOUND_ID, 'tap_silent', ...(normalized.unlockedTapSoundIds ?? [])])
+  );
+  if (!owned.includes(soundId)) return normalized;
+  return {
+    ...normalized,
+    unlockedTapSoundIds: owned,
+    equippedTapSoundId: soundId,
   };
 }
 

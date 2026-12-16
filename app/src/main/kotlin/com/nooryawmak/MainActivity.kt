@@ -549,9 +549,46 @@ private fun NoorRootContent(
     ) { innerPadding ->
         val activePageSkin = NoorSkinsCatalog.getPageCoverSkin(missionsState.equippedPageSkinId)
 
-        if (hideScaffoldChrome) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                QuranScreen(
+        PageCoverFrame(
+            skin = activePageSkin,
+            isDarkTheme = settings.isDarkTheme,
+            onOpenPageSkins = { openStoreSection("page_skins") },
+            frameVisible = !hideScaffoldChrome,
+            modifier = if (hideScaffoldChrome) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            }
+        ) {
+            when (activeTab) {
+                NoorTab.HOME -> HomeScreen(
+                    viewModel = viewModel,
+                    onNavigateTab = { activeTab = it },
+                    onOpenMissions = { openMissionsModal() },
+                    onOpenStore = { openStoreSection("tasbih_skins") },
+                    onOpenHadith = { showHadithModal = true },
+                    onOpenCreatorSupport = { showCreatorSupportModal = true },
+                    onOpenMorningEveningAdhkar = { openMorningEveningAdhkar() },
+                    onOpenPostPrayerAdhkar = { prayer -> openPostPrayer(prayer) },
+                    onOpenSurah = { surahNum -> openSurah(surahNum) }
+                )
+                NoorTab.ADHKAR -> DhikrScreen(
+                    viewModel = viewModel,
+                    onOpenMissions = { openMissionsModal() },
+                    onOpenTasbihSkinsStore = { openStoreSection("tasbih_skins") },
+                    onOpenTapSoundsStore = { openStoreSection("tap_sounds") },
+                    requestedSectionMode = requestedDhikrMode,
+                    requestedPostPrayer = requestedPostPrayer,
+                    requestKey = dhikrRequestKey
+                )
+                NoorTab.DUA -> DuaScreen(
+                    viewModel = viewModel,
+                    requestedCategory = requestedDuaCategory,
+                    requestKey = duaRequestKey
+                )
+                NoorTab.QURAN -> QuranScreen(
                     viewModel = viewModel,
                     onOpenPageSkins = { openStoreSection("page_skins") },
                     onOpenStore = { openStoreSection("tasbih_skins") },
@@ -565,65 +602,15 @@ private fun NoorRootContent(
                     requestedSurahNumber = requestedSurah,
                     requestKey = quranRequestKey
                 )
-            }
-        } else {
-            PageCoverFrame(
-                skin = activePageSkin,
-                isDarkTheme = settings.isDarkTheme,
-                onOpenPageSkins = { openStoreSection("page_skins") },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                when (activeTab) {
-                    NoorTab.HOME -> HomeScreen(
-                        viewModel = viewModel,
-                        onNavigateTab = { activeTab = it },
-                        onOpenMissions = { openMissionsModal() },
-                        onOpenStore = { openStoreSection("tasbih_skins") },
-                        onOpenHadith = { showHadithModal = true },
-                        onOpenCreatorSupport = { showCreatorSupportModal = true },
-                        onOpenMorningEveningAdhkar = { openMorningEveningAdhkar() },
-                        onOpenPostPrayerAdhkar = { prayer -> openPostPrayer(prayer) },
-                        onOpenSurah = { surahNum -> openSurah(surahNum) }
-                    )
-                    NoorTab.ADHKAR -> DhikrScreen(
-                        viewModel = viewModel,
-                        onOpenMissions = { openMissionsModal() },
-                        onOpenTasbihSkinsStore = { openStoreSection("tasbih_skins") },
-                        requestedSectionMode = requestedDhikrMode,
-                        requestedPostPrayer = requestedPostPrayer,
-                        requestKey = dhikrRequestKey
-                    )
-                    NoorTab.DUA -> DuaScreen(
-                        viewModel = viewModel,
-                        requestedCategory = requestedDuaCategory,
-                        requestKey = duaRequestKey
-                    )
-                    NoorTab.QURAN -> QuranScreen(
-                        viewModel = viewModel,
-                        onOpenPageSkins = { openStoreSection("page_skins") },
-                        onOpenStore = { openStoreSection("tasbih_skins") },
-                        onSelectAppTab = { tab ->
-                            isQuranReadingFullscreen = false
-                            activeTab = tab
-                        },
-                        onReadingModeChanged = { isReading ->
-                            isQuranReadingFullscreen = isReading
-                        },
-                        requestedSurahNumber = requestedSurah,
-                        requestKey = quranRequestKey
-                    )
-                    NoorTab.PRAYER -> PrayerTimesScreen(
-                        viewModel = viewModel,
-                        onOpenPostPrayerAdhkar = { prayer -> openPostPrayer(prayer) }
-                    )
-                    NoorTab.SETTINGS -> SettingsScreen(
-                        viewModel = viewModel,
-                        onOpenHadith = { showHadithModal = true },
-                        onOpenCreatorSupport = { showCreatorSupportModal = true }
-                    )
-                }
+                NoorTab.PRAYER -> PrayerTimesScreen(
+                    viewModel = viewModel,
+                    onOpenPostPrayerAdhkar = { prayer -> openPostPrayer(prayer) }
+                )
+                NoorTab.SETTINGS -> SettingsScreen(
+                    viewModel = viewModel,
+                    onOpenHadith = { showHadithModal = true },
+                    onOpenCreatorSupport = { showCreatorSupportModal = true }
+                )
             }
         }
     }

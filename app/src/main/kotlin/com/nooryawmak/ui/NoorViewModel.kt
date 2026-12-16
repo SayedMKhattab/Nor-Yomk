@@ -13,6 +13,8 @@ import com.nooryawmak.data.local.db.QuranBookmarkEntity
 import com.nooryawmak.data.local.db.RecentlyPlayedEntity
 import com.nooryawmak.data.local.prefs.AppSettings
 import com.nooryawmak.data.local.prefs.AudioStoreItem
+import com.nooryawmak.data.local.prefs.DEFAULT_TAP_SOUND_ID
+import com.nooryawmak.data.local.prefs.MissionKind
 import com.nooryawmak.data.local.prefs.MissionsDataStore
 import com.nooryawmak.data.local.prefs.MissionsState
 import com.nooryawmak.data.local.prefs.NoorMissionsCatalog
@@ -23,6 +25,7 @@ import com.nooryawmak.data.local.prefs.SECRET_POINTS_CODE
 import com.nooryawmak.data.local.prefs.SettingsDataStore
 import com.nooryawmak.data.local.prefs.SunnahChallengeState
 import com.nooryawmak.data.local.prefs.TasbihSkinDefinition
+import com.nooryawmak.data.local.prefs.TasbihTapSoundDefinition
 import com.nooryawmak.data.model.AudioAvailability
 import com.nooryawmak.data.model.AudioCategory
 import com.nooryawmak.data.model.CalculationMethod
@@ -34,10 +37,12 @@ import com.nooryawmak.data.model.PrayerName
 import com.nooryawmak.data.model.PrayerNotificationMode
 import com.nooryawmak.data.model.QuranSurahDto
 import com.nooryawmak.data.repository.IslamicContentRepository
+import com.nooryawmak.data.seed.PostPrayerAdhkarCatalog
 import com.nooryawmak.data.seed.PostPrayerDhikrItem
 import com.nooryawmak.data.seed.PostPrayerKey
 import com.nooryawmak.domain.audio.AudioPlaybackState
 import com.nooryawmak.domain.audio.NoorAudioEngine
+import com.nooryawmak.domain.audio.TasbihTapSoundEngine
 import com.nooryawmak.domain.dhikr.DhikrReminderSelector
 import com.nooryawmak.domain.location.LocationHelper
 import com.nooryawmak.domain.prayer.PrayerTimeCalculator
@@ -131,8 +136,12 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun incrementDhikr(dhikr: DhikrEntity) {
+        val next = dhikr.currentCount + 1
+        TasbihTapSoundEngine.playTap(
+            soundId = missionsState.value.equippedTapSoundId,
+            isCycleComplete = next == dhikr.customTarget
+        )
         viewModelScope.launch {
-            val next = dhikr.currentCount + 1
             db.dhikrDao().updateProgress(dhikr.id, next, 1L)
             recordDailyDhikrStat(1)
 
@@ -148,12 +157,19 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun incrementMission(missionId: String) {
+        val def = NoorMissionsCatalog.dailyMissions.firstOrNull { it.id == missionId } ?: return
+        if (missionsState.value.pausedMissionIds.contains(missionId)) {
+            _statusMessage.value = "هذه المهمة متوقفة مؤقتاً، اضغط استئناف للمتابعة."
+            return
+        }
+        if (def.kind == MissionKind.DHIKR) {
+            val prevCount = missionsState.value.progressByMissionId[missionId] ?: 0
+            TasbihTapSoundEngine.playTap(
+                soundId = missionsState.value.equippedTapSoundId,
+                isCycleComplete = prevCount + 1 == def.targetCount
+            )
+        }
         viewModelScope.launch {
-            val def = NoorMissionsCatalog.dailyMissions.firstOrNull { it.id == missionId } ?: return@launch
-            if (missionsState.value.pausedMissionIds.contains(missionId)) {
-                _statusMessage.value = "هذه المهمة متوقفة مؤقتاً، اضغط استئناف للمتابعة."
-                return@launch
-            }
             if (def.linkedDhikrId != null) {
                 val matchingDhikr = adhkar.value.firstOrNull { it.id == def.linkedDhikrId }
                 if (matchingDhikr != null) {
@@ -193,6 +209,13 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun tapTasbih() {
+        val snapshot = missionsState.value
+        val target = if (snapshot.tasbihMode == 99) 99 else 33
+        val willComplete = snapshot.tasbihCount + 1 >= target
+        TasbihTapSoundEngine.playTap(
+            soundId = snapshot.equippedTapSoundId,
+            isCycleComplete = willComplete
+        )
         viewModelScope.launch {
             val completedMode = missionsStore.tapTasbih()
             recordDailyDhikrStat(1)
@@ -261,6 +284,42 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun previewTapSound(soundId: String) {
+        if (soundId == "tap_silent") {
+            _statusMessage.value = "هذا الخيار يكتم صوت نقرة التسبيح ويبقي الاهتزاز الخفيف."
+            return
+        }
+        TasbihTapSoundEngine.playTap(soundId = soundId, isCycleComplete = false)
+    }
+
+    fun unlockTapSound(sound: TasbihTapSoundDefinition) {
+        viewModelScope.launch {
+            val (ok, msg) = missionsStore.unlockTapSound(sound)
+            _statusMessage.value = msg
+            if (ok && sound.id != "tap_silent") {
+                TasbihTapSoundEngine.playTap(soundId = sound.id, isCycleComplete = false)
+            }
+        }
+    }
+
+    fun equipTapSound(soundId: String) {
+        viewModelScope.launch {
+            missionsStore.equipTapSound(soundId)
+            if (soundId == "tap_silent") {
+                _statusMessage.value = "تم كتم صوت نقرة التسبيح."
+            } else {
+                TasbihTapSoundEngine.playTap(soundId = soundId, isCycleComplete = false)
+                _statusMessage.value = "تم تفعيل صوت التسبيح."
+            }
+        }
+    }
+
+    fun toggleMuteTapSound() {
+        val current = missionsState.value.equippedTapSoundId
+        val next = if (current == "tap_silent") DEFAULT_TAP_SOUND_ID else "tap_silent"
+        equipTapSound(next)
+    }
+
     fun checkSecretSearchCode(rawQuery: String): Boolean {
         if (rawQuery.trim() == SECRET_POINTS_CODE) {
             viewModelScope.launch {
@@ -287,6 +346,15 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun incrementPostPrayerDhikr(prayer: PostPrayerKey, item: PostPrayerDhikrItem) {
+        val key = PostPrayerAdhkarCatalog.progressKey(prayer, item.id)
+        val curr = missionsState.value.postPrayerCounts[key] ?: 0
+        val target = item.targetFor(prayer)
+        if (curr < target) {
+            TasbihTapSoundEngine.playTap(
+                soundId = missionsState.value.equippedTapSoundId,
+                isCycleComplete = curr + 1 >= target
+            )
+        }
         viewModelScope.launch {
             missionsStore.incrementPostPrayerDhikr(prayer, item)
             recordDailyDhikrStat(1)

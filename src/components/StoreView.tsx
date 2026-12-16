@@ -9,10 +9,17 @@ import {
   ShoppingBag,
   Square,
   Volume2,
+  VolumeX,
 } from 'lucide-react';
-import { PAGE_COVER_SKINS, TASBIH_SKINS } from '../data/skinsCatalog';
+import {
+  DEFAULT_TAP_SOUND_ID,
+  PAGE_COVER_SKINS,
+  TAP_SOUND_PROFILES,
+  TASBIH_SKINS,
+} from '../data/skinsCatalog';
 import { AUDIO_STORE_ITEMS } from '../utils/missions';
 import { CategoryAudioState, isolatedAudioEngine } from '../utils/audioManager';
+import { playTasbihTapSound } from '../utils/tasbihTapSound';
 import {
   AudioCategory,
   AudioStoreItem,
@@ -20,11 +27,12 @@ import {
   NoorAppSettings,
   PageCoverSkinDefinition,
   TasbihSkinDefinition,
+  TasbihTapSoundDefinition,
 } from '../types/noor';
 import { PageSkinPreview } from './PageCoverFrame';
 import { TasbihSkinPreview } from './TasbihRosaryWidget';
 
-export type StoreSection = 'tasbih_skins' | 'page_skins' | 'audio_store';
+export type StoreSection = 'tasbih_skins' | 'page_skins' | 'tap_sounds' | 'audio_store';
 
 interface StoreViewProps {
   missionsState: MissionsState;
@@ -36,6 +44,8 @@ interface StoreViewProps {
   onEquipTasbihSkin: (skinId: string) => void;
   onUnlockPageSkin: (skin: PageCoverSkinDefinition) => void;
   onEquipPageSkin: (skinId: string) => void;
+  onUnlockTapSound: (sound: TasbihTapSoundDefinition) => void;
+  onEquipTapSound: (soundId: string) => void;
   onPlayAudio: (category: AudioCategory, fileName: string, title: string) => void;
   onStopAudio: () => void;
 }
@@ -50,6 +60,8 @@ export const StoreView: React.FC<StoreViewProps> = ({
   onEquipTasbihSkin,
   onUnlockPageSkin,
   onEquipPageSkin,
+  onUnlockTapSound,
+  onEquipTapSound,
   onPlayAudio,
   onStopAudio,
 }) => {
@@ -61,9 +73,16 @@ export const StoreView: React.FC<StoreViewProps> = ({
     }
   }, [requestedSection]);
 
+  const unlockedTapSounds = missionsState.unlockedTapSoundIds ?? [DEFAULT_TAP_SOUND_ID, 'tap_silent'];
+  const ownedTapCount = TAP_SOUND_PROFILES.filter(
+    (t) => t.costPoints === 0 || unlockedTapSounds.includes(t.id)
+  ).length;
   const totalOwnedSkins =
-    missionsState.unlockedTasbihSkinIds.length + missionsState.unlockedPageSkinIds.length;
-  const totalAvailableSkins = TASBIH_SKINS.length + PAGE_COVER_SKINS.length;
+    missionsState.unlockedTasbihSkinIds.length +
+    missionsState.unlockedPageSkinIds.length +
+    ownedTapCount;
+  const totalAvailableSkins =
+    TASBIH_SKINS.length + PAGE_COVER_SKINS.length + TAP_SOUND_PROFILES.length;
 
   return (
     <div className="space-y-6">
@@ -77,7 +96,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
             </div>
             <h1 className="mt-1 text-2xl font-bold sm:text-3xl">متجر نور يومك</h1>
             <p className="mt-1 text-sm text-[#FBF8F1]/80">
-              استبدل نقاطك بأسكنات السبحة الكريمة، وأغلفة المصحف المزخرفة، والتسجيلات الصوتية.
+              استبدل نقاطك بأسكنات السبحة الكريمة، وأغلفة المصحف المزخرفة، وأصوات التسبيح الهادئة.
             </p>
           </div>
 
@@ -100,8 +119,8 @@ export const StoreView: React.FC<StoreViewProps> = ({
           </div>
         </div>
 
-        {/* Clean 3-Category Store Switcher */}
-        <div className="mt-5 grid grid-cols-3 gap-2 rounded-2xl bg-black/20 p-1.5">
+        {/* Clean 4-Category Store Switcher */}
+        <div className="mt-5 grid grid-cols-2 gap-2 rounded-2xl bg-black/20 p-1.5 sm:grid-cols-4">
           <button
             type="button"
             onClick={() => setSection('tasbih_skins')}
@@ -128,6 +147,18 @@ export const StoreView: React.FC<StoreViewProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setSection('tap_sounds')}
+            className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors sm:text-sm ${
+              section === 'tap_sounds'
+                ? 'bg-[#FBF8F1] text-[#0B3D2E]'
+                : 'text-[#FBF8F1]/85 hover:bg-white/10'
+            }`}
+          >
+            <Volume2 className="h-4 w-4 shrink-0" />
+            <span className="truncate">أصوات التسبيح ({TAP_SOUND_PROFILES.length})</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setSection('audio_store')}
             className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors sm:text-sm ${
               section === 'audio_store'
@@ -136,7 +167,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
             }`}
           >
             <Headphones className="h-4 w-4 shrink-0" />
-            <span className="truncate">متجر الأصوات</span>
+            <span className="truncate">التلاوات والأدعية</span>
           </button>
         </div>
       </section>
@@ -297,6 +328,112 @@ export const StoreView: React.FC<StoreViewProps> = ({
                       >
                         <Lock className="h-3.5 w-3.5" />
                         <span>شراء ({skin.costPoints.toLocaleString('en-US')})</span>
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ) : section === 'tap_sounds' ? (
+        <section className="space-y-4">
+          <div className="noor-card flex flex-wrap items-center justify-between gap-3 p-5">
+            <div className="flex items-center gap-3">
+              <Volume2 className="h-5 w-5 text-[#135E46] dark:text-[#34B288]" />
+              <div>
+                <h2 className="text-base font-bold">أصوات نقرة التسبيح والاستغفار</h2>
+                <p className="text-xs text-[#556960] dark:text-[#A9BEB4]">
+                  أصوات خفيفة وهادئة غير مزعجة ترافق كل ضغطة تسبيح أو استغفار، مع خيار كتم الصوت تماماً.
+                </p>
+              </div>
+            </div>
+            <p className="tabular-nums text-sm font-bold text-[#0B3D2E] dark:text-[#E2BE62]">
+              المملوكة: {ownedTapCount} / {TAP_SOUND_PROFILES.length}
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {TAP_SOUND_PROFILES.map((sound) => {
+              const isOwned = sound.costPoints === 0 || unlockedTapSounds.includes(sound.id);
+              const isEquipped =
+                (missionsState.equippedTapSoundId ?? DEFAULT_TAP_SOUND_ID) === sound.id;
+              const canAfford = missionsState.pointsBalance >= sound.costPoints;
+
+              return (
+                <article
+                  key={sound.id}
+                  className={`noor-card flex flex-col justify-between p-5 ${
+                    isEquipped ? 'border-[#C9A23F] ring-1 ring-[#C9A23F]/40' : ''
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F3EDE0] text-[#0B3D2E] dark:bg-[#19332A] dark:text-[#E2BE62]">
+                          {sound.id === 'tap_silent' ? (
+                            <VolumeX className="h-5 w-5" />
+                          ) : (
+                            <Volume2 className="h-5 w-5" />
+                          )}
+                        </div>
+                        <div>
+                          <p className="text-[11px] font-semibold text-[#135E46] dark:text-[#34B288]">
+                            {sound.characterAr}
+                          </p>
+                          <h3 className="text-base font-bold">{sound.nameAr}</h3>
+                        </div>
+                      </div>
+                      <span className="tabular-nums shrink-0 text-xs font-bold text-[#9E781C] dark:text-[#E2BE62]">
+                        {isEquipped
+                          ? 'مُفعّل ✓'
+                          : sound.costPoints === 0
+                          ? 'مجاني'
+                          : isOwned
+                          ? 'مملوك'
+                          : `${sound.costPoints.toLocaleString('en-US')} نقطة`}
+                      </span>
+                    </div>
+
+                    <p className="mt-2.5 text-xs leading-relaxed text-[#556960] dark:text-[#A9BEB4]">
+                      {sound.descriptionAr}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#EFE9DA] pt-3.5 dark:border-[#1D382E]">
+                    {sound.id !== 'tap_silent' && (
+                      <button
+                        type="button"
+                        onClick={() => playTasbihTapSound(sound.id, false)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#D8CEB8] px-3.5 text-xs font-semibold transition-colors hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                        <span>معاينة الصوت</span>
+                      </button>
+                    )}
+
+                    {isEquipped ? (
+                      <span className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#E6F1EC] px-4 text-xs font-bold text-[#0B3D2E] dark:bg-[#134836] dark:text-[#D5F2E6]">
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>قيد الاستخدام</span>
+                      </span>
+                    ) : isOwned ? (
+                      <button
+                        type="button"
+                        onClick={() => onEquipTapSound(sound.id)}
+                        className="min-h-[40px] flex-1 rounded-xl border border-[#0B3D2E] px-4 text-xs font-bold text-[#0B3D2E] transition-colors hover:bg-[#E6F1EC] dark:border-[#34B288] dark:text-[#34B288] dark:hover:bg-[#134836]"
+                      >
+                        تفعيل الصوت
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!canAfford}
+                        onClick={() => onUnlockTapSound(sound)}
+                        className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0B3D2E] px-4 text-xs font-bold text-white transition-colors hover:bg-[#135E46] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#34B288] dark:text-[#06231A]"
+                      >
+                        <Lock className="h-3.5 w-3.5" />
+                        <span>شراء ({sound.costPoints.toLocaleString('en-US')})</span>
                       </button>
                     )}
                   </div>

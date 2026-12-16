@@ -1,6 +1,7 @@
 package com.nooryawmak.domain.audio
 
 import android.content.Context
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -25,7 +26,8 @@ data class AudioPlaybackState(
 /**
  * Strictly isolated 4-category audio engine (ADHAN, DHIKR, QURAN, DUA).
  * Never substitutes one category's audio for another category's file.
- * Handles missing MP3 files safely without crashing.
+ * Handles missing MP3 files safely without crashing, and applies LoudnessEnhancer
+ * gain boost so Adhan and Dhikr/Dua reminders sound clear and loud.
  */
 class NoorAudioEngine(private val context: Context) {
 
@@ -33,17 +35,61 @@ class NoorAudioEngine(private val context: Context) {
     val state: StateFlow<AudioPlaybackState> = _state.asStateFlow()
 
     private var player: ExoPlayer? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var enhancerSessionId: Int = C.AUDIO_SESSION_ID_UNSET
+    private var currentUsage: Int = C.USAGE_MEDIA
+    private var currentTargetGainMb: Int = 950
 
-    private fun ensurePlayer(): ExoPlayer {
-        return player ?: ExoPlayer.Builder(context)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-                    .setUsage(C.USAGE_MEDIA)
-                    .build(),
-                true
-            )
+    private fun releaseEnhancer() {
+        runCatching { loudnessEnhancer?.release() }
+        loudnessEnhancer = null
+        enhancerSessionId = C.AUDIO_SESSION_ID_UNSET
+    }
+
+    private fun applyLoudnessBoost(audioSessionId: Int) {
+        if (audioSessionId == C.AUDIO_SESSION_ID_UNSET || audioSessionId == 0) return
+        runCatching {
+            if (enhancerSessionId != audioSessionId || loudnessEnhancer == null) {
+                releaseEnhancer()
+                loudnessEnhancer = LoudnessEnhancer(audioSessionId)
+                enhancerSessionId = audioSessionId
+            }
+            loudnessEnhancer?.apply {
+                setTargetGain(currentTargetGainMb)
+                enabled = true
+            }
+        }
+    }
+
+    private fun targetGainMbFor(category: AudioCategory): Int = when (category) {
+        AudioCategory.ADHAN -> 1100 // +11 dB for crisp, commanding Adhan & Qiyam
+        AudioCategory.DHIKR, AudioCategory.DUA -> 950 // +9.5 dB for random Dhikr & Dua
+        AudioCategory.QURAN -> 750 // +7.5 dB warm boost for Quran recitations
+    }
+
+    private fun buildAudioAttributes(usage: Int): AudioAttributes {
+        return AudioAttributes.Builder()
+            .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+            .setUsage(usage)
+            .build()
+    }
+
+    private fun ensurePlayer(usage: Int): ExoPlayer {
+        val existing = player
+        if (existing != null) {
+            if (currentUsage != usage) {
+                currentUsage = usage
+                existing.setAudioAttributes(buildAudioAttributes(usage), true)
+            }
+            existing.volume = 1.0f
+            return existing
+        }
+
+        currentUsage = usage
+        return ExoPlayer.Builder(context)
+            .setAudioAttributes(buildAudioAttributes(usage), true)
             .build().apply {
+                volume = 1.0f
                 addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         _state.value = _state.value.copy(isPlaying = isPlaying)
@@ -53,6 +99,10 @@ class NoorAudioEngine(private val context: Context) {
                         if (playbackState == Player.STATE_ENDED) {
                             _state.value = _state.value.copy(isPlaying = false)
                         }
+                    }
+
+                    override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                        applyLoudnessBoost(audioSessionId)
                     }
                 })
                 player = this
@@ -89,7 +139,12 @@ class NoorAudioEngine(private val context: Context) {
         return resolveAudioSource(category, fileName).first
     }
 
-    fun play(category: AudioCategory, fileName: String, title: String): Boolean {
+    fun play(
+        category: AudioCategory,
+        fileName: String,
+        title: String,
+        useAlarmUsage: Boolean = false
+    ): Boolean {
         val (availability, uri) = resolveAudioSource(category, fileName)
         if (availability == AudioAvailability.MISSING || uri == null) {
             _state.value = AudioPlaybackState(
@@ -102,11 +157,15 @@ class NoorAudioEngine(private val context: Context) {
             return false
         }
 
-        val exo = ensurePlayer()
+        val desiredUsage = if (useAlarmUsage) C.USAGE_ALARM else C.USAGE_MEDIA
+        currentTargetGainMb = targetGainMbFor(category)
+        val exo = ensurePlayer(desiredUsage)
         exo.stop()
+        exo.volume = 1.0f
         exo.setMediaItem(MediaItem.fromUri(uri))
         exo.prepare()
         exo.play()
+        applyLoudnessBoost(exo.audioSessionId)
         _state.value = AudioPlaybackState(
             activeCategory = category,
             activeTitle = title,
@@ -127,6 +186,7 @@ class NoorAudioEngine(private val context: Context) {
 
     fun stop() {
         player?.stop()
+        releaseEnhancer()
         _state.value = AudioPlaybackState()
     }
 
@@ -139,6 +199,7 @@ class NoorAudioEngine(private val context: Context) {
     }
 
     fun release() {
+        releaseEnhancer()
         player?.release()
         player = null
     }

@@ -56,7 +56,12 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             PrayerNotificationMode.NORMAL_SOUND -> NotificationChannels.CHANNEL_ADHAN_NORMAL_V2
             PrayerNotificationMode.FULL_ADHAN -> {
                 if (audioFile.isNotBlank()) {
-                    startedPlaying = engine.play(AudioCategory.ADHAN, audioFile, "أذان ${prayer.arabicName}")
+                    startedPlaying = engine.play(
+                        AudioCategory.ADHAN,
+                        audioFile,
+                        "أذان ${prayer.arabicName}",
+                        useAlarmUsage = true
+                    )
                     if (!startedPlaying) {
                         missingAudioNote = " (ملف الأذان $audioFile غير مرفق بعد — تم عرض الإشعار)"
                     }
@@ -161,21 +166,22 @@ internal fun dispatchDhikrNotificationWithoutOverlap(
         val rawChannel = NotificationChannels.dhikrChannelForAudioFile(audioFileName)
 
         when {
-            // 1. User-imported custom file overrides assets: play once via NoorAudioEngine on a silent channel
-            availability == AudioAvailability.AVAILABLE_USER_FILE -> {
+            // Play user-imported or bundled asset via LoudnessEnhancer-boosted NoorAudioEngine
+            // and post on silent engine channel so system notification sound never overlaps.
+            availability == AudioAvailability.AVAILABLE_USER_FILE ||
+                availability == AudioAvailability.AVAILABLE_ASSET -> {
                 startedViaEngine = engine.play(category, audioFileName, "تذكير: $bodyText")
-                channelId = NotificationChannels.CHANNEL_DHIKR_ENGINE_SILENT_V2
+                channelId = if (startedViaEngine) {
+                    NotificationChannels.CHANNEL_DHIKR_ENGINE_SILENT_V2
+                } else {
+                    rawChannel?.channelId ?: NotificationChannels.CHANNEL_DHIKR_SILENT_V2
+                }
             }
-            // 2. Bundled custom dhikr/dua MP3 mapped to dedicated NotificationChannel sound URI (Android plays ONCE, never overlaps)
+            // Fallback to raw notification channel sound if file is only mapped via rawChannel
             rawChannel != null -> {
                 channelId = rawChannel.channelId
             }
-            // 3. Any other asset/file not mapped to res/raw -> play via NoorAudioEngine on silent channel
-            availability == AudioAvailability.AVAILABLE_ASSET -> {
-                startedViaEngine = engine.play(category, audioFileName, "تذكير: $bodyText")
-                channelId = NotificationChannels.CHANNEL_DHIKR_ENGINE_SILENT_V2
-            }
-            // 4. Fallback missing audio -> NEVER play Android default notification ringtone; notify silently
+            // Missing audio -> NEVER play Android default notification ringtone; notify silently
             else -> {
                 channelId = NotificationChannels.CHANNEL_DHIKR_SILENT_V2
             }
@@ -298,7 +304,8 @@ class QiyamAlarmReceiver : BroadcastReceiver() {
             startedEngineAudio = NoorAudioEngine.getInstance(context).play(
                 AudioCategory.ADHAN,
                 qiyam.audioFileName,
-                "تنبيه قيام الليل"
+                "تنبيه قيام الليل",
+                useAlarmUsage = true
             )
         }
 

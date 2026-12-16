@@ -1,6 +1,7 @@
 package com.nooryawmak.ui.screens
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -186,6 +187,15 @@ fun QuranScreen(
     var topBarTick by remember { mutableIntStateOf(0) }
     var bottomBarVisible by remember { mutableStateOf(false) }
     var bottomBarTick by remember { mutableIntStateOf(0) }
+    var lastHandledRequestKey by remember { mutableIntStateOf(0) }
+
+    BackHandler(enabled = isReadingMode) {
+        if (selectedAyahForTafsir != null) {
+            selectedAyahForTafsir = null
+        } else {
+            isReadingMode = false
+        }
+    }
 
     LaunchedEffect(isReadingMode) {
         onReadingModeChanged(isReadingMode)
@@ -238,7 +248,8 @@ fun QuranScreen(
     }
 
     LaunchedEffect(requestKey, requestedSurahNumber, allMushafSlides) {
-        if (requestKey > 0 && requestedSurahNumber != null && allMushafSlides.isNotEmpty()) {
+        if (requestKey > 0 && requestKey != lastHandledRequestKey && requestedSurahNumber != null && allMushafSlides.isNotEmpty()) {
+            lastHandledRequestKey = requestKey
             surahs.firstOrNull { it.number == requestedSurahNumber }?.let { surah ->
                 openSurah(surah, 1)
             }
