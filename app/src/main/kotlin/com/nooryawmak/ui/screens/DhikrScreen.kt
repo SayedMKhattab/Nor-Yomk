@@ -5,6 +5,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -256,46 +258,71 @@ fun DhikrScreen(
                             )
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp)) {
-                                CircularProgressIndicator(
-                                    progress = { progress },
-                                    strokeWidth = 4.dp,
-                                    modifier = Modifier.size(42.dp)
-                                )
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp)) {
+                                    CircularProgressIndicator(
+                                        progress = { progress },
+                                        strokeWidth = 4.dp,
+                                        modifier = Modifier.size(42.dp)
+                                    )
+                                    Text(
+                                        text = "$count",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                                 Text(
-                                    text = "$count",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold
+                                    text = if (done) "أتممت الذكر بحمد الله ($count / $target)"
+                                    else "المتبقي: ${target - count} من $target",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
                                 )
                             }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (item.audioFileName != null && audioAvailability != AudioAvailability.MISSING) {
-                                    OutlinedButton(onClick = {
-                                        viewModel.playAudio(AudioCategory.DHIKR, item.audioFileName, item.titleAr)
-                                    }) {
-                                        Icon(Icons.Rounded.PlayArrow, contentDescription = "صوت", modifier = Modifier.size(18.dp))
-                                        Text("استماع")
-                                    }
-                                }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Button(
                                     enabled = !done,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         viewModel.incrementPostPrayerDhikr(activePostPrayer, item)
-                                    }
+                                    },
+                                    modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(
                                         if (done) Icons.Rounded.CheckCircle else Icons.Rounded.Add,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Text(if (done) "اكتمل" else "تسبيح ($count/$target)")
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (done) "اكتمل ✓" else "تسبيح ($count/$target)",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (item.audioFileName != null && audioAvailability != AudioAvailability.MISSING) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            viewModel.playAudio(AudioCategory.DHIKR, item.audioFileName, item.titleAr)
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.PlayArrow, contentDescription = "صوت", modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("استماع", maxLines = 1, softWrap = false)
+                                    }
                                 }
                             }
                         }
@@ -480,26 +507,49 @@ fun DhikrScreen(
                                         style = MaterialTheme.typography.labelSmall
                                     )
                                 }
-                                Text("العداد: ${dhikr.currentCount} / ${dhikr.customTarget}", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = "العداد: ${dhikr.currentCount} / ${dhikr.customTarget}",
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(onClick = { viewModel.resetDhikrCounter(dhikr.id) }) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = "تصفير", modifier = Modifier.size(18.dp))
-                                }
-                                if (availability != AudioAvailability.MISSING) {
-                                    OutlinedButton(onClick = {
-                                        viewModel.playAudio(AudioCategory.DHIKR, dhikr.audioFileName, dhikr.text)
-                                    }) {
-                                        Icon(Icons.Rounded.PlayArrow, contentDescription = "صوت", modifier = Modifier.size(18.dp))
-                                        Text("استماع")
-                                    }
-                                }
-                                Button(onClick = {
+                            OutlinedButton(
+                                onClick = { viewModel.resetDhikrCounter(dhikr.id) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "تصفير", modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("تصفير", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     viewModel.incrementDhikr(dhikr)
-                                }) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Text("تسبيح")
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("تسبيح (+1)", maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold)
+                            }
+                            if (availability != AudioAvailability.MISSING) {
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.playAudio(AudioCategory.DHIKR, dhikr.audioFileName, dhikr.text)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = "صوت", modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("استماع", maxLines = 1, softWrap = false)
                                 }
                             }
                         }

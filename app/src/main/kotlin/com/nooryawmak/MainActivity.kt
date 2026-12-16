@@ -384,24 +384,28 @@ private fun NoorRootContent(
                         title = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.app_logo),
                                     contentDescription = "نور يومك",
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier.size(32.dp)
                                 )
                                 Column {
                                     Text(
                                         text = "نور يومك",
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                     Text(
                                         text = activeTab.labelAr,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -415,7 +419,7 @@ private fun NoorRootContent(
                                 modifier = Modifier.padding(end = 2.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -423,18 +427,23 @@ private fun NoorRootContent(
                                         imageVector = Icons.Rounded.Stars,
                                         contentDescription = "مهماتي اليومية",
                                         tint = SoftGold,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
                                     Text(
                                         text = "${missionsState.pointsBalance}",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
 
-                            IconButton(onClick = { openStoreSection("tasbih_skins") }) {
+                            IconButton(
+                                onClick = { openStoreSection("tasbih_skins") },
+                                modifier = Modifier.size(38.dp)
+                            ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Storefront,
                                     contentDescription = "المتجر",
@@ -442,7 +451,10 @@ private fun NoorRootContent(
                                 )
                             }
 
-                            IconButton(onClick = { showHadithModal = true }) {
+                            IconButton(
+                                onClick = { showHadithModal = true },
+                                modifier = Modifier.size(38.dp)
+                            ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Book,
                                     contentDescription = "الحديث الشريف",
@@ -450,7 +462,10 @@ private fun NoorRootContent(
                                 )
                             }
 
-                            IconButton(onClick = { showCreatorSupportModal = true }) {
+                            IconButton(
+                                onClick = { showCreatorSupportModal = true },
+                                modifier = Modifier.size(38.dp)
+                            ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Favorite,
                                     contentDescription = "دعم صاحب التطبيق",
@@ -458,7 +473,10 @@ private fun NoorRootContent(
                                 )
                             }
 
-                            IconButton(onClick = { viewModel.toggleDarkTheme() }) {
+                            IconButton(
+                                onClick = { viewModel.toggleDarkTheme() },
+                                modifier = Modifier.size(38.dp)
+                            ) {
                                 Icon(
                                     imageVector = if (settings.isDarkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
                                     contentDescription = if (settings.isDarkTheme) "الوضع النهاري" else "الوضع الليلي",

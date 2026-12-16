@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -478,34 +480,39 @@ fun HomeScreen(
                             style = MaterialTheme.typography.bodyLarge,
                             fontFamily = QuranicFontFamily
                         )
+                        Text(
+                            text = "${dua.source} · ${dua.reference}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "${dua.source} · ${dua.reference}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (hasDuaAudio) {
-                                    OutlinedButton(onClick = {
+                            if (hasDuaAudio) {
+                                OutlinedButton(
+                                    onClick = {
                                         if (isDuaPlaying) viewModel.audioEngine.stop()
                                         else viewModel.playAudio(AudioCategory.DUA, dua.audioFileName, dua.title)
-                                    }) {
-                                        Icon(
-                                            if (isDuaPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Text(if (isDuaPlaying) "إيقاف" else "استماع")
-                                    }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        if (isDuaPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(if (isDuaPlaying) "إيقاف" else "استماع", maxLines = 1, softWrap = false)
                                 }
-                                OutlinedButton(onClick = { onNavigateTab(NoorTab.DUA) }) {
-                                    Text("الأدعية")
-                                }
+                            }
+                            OutlinedButton(
+                                onClick = { onNavigateTab(NoorTab.DUA) },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("الأدعية", maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -599,28 +606,39 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Button(onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.incrementDhikr(dhikr)
-                            }) {
+                            Button(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.incrementDhikr(dhikr)
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text("تسبيح")
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("تسبيح", maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold)
                             }
                             if (hasDhikrAudio) {
-                                OutlinedButton(onClick = {
-                                    if (isDhikrPlaying) viewModel.audioEngine.stop()
-                                    else viewModel.playAudio(AudioCategory.DHIKR, dhikr.audioFileName, dhikr.text)
-                                }) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (isDhikrPlaying) viewModel.audioEngine.stop()
+                                        else viewModel.playAudio(AudioCategory.DHIKR, dhikr.audioFileName, dhikr.text)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
                                     Icon(
                                         if (isDhikrPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Text(if (isDhikrPlaying) "إيقاف" else "استماع")
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(if (isDhikrPlaying) "إيقاف" else "استماع", maxLines = 1, softWrap = false)
                                 }
                             }
-                            OutlinedButton(onClick = { onNavigateTab(NoorTab.ADHKAR) }) {
-                                Text("الأذكار")
+                            OutlinedButton(
+                                onClick = { onNavigateTab(NoorTab.ADHKAR) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Text("الأذكار", maxLines = 1, softWrap = false)
                             }
                         }
                     }
