@@ -2,6 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Heart, Play, Search, Share2 } from 'lucide-react';
 import { DUA_CATEGORIES } from '../data/islamicContent';
 import { SECRET_POINTS_CODE } from '../data/skinsCatalog';
+import {
+  matchesPreparedArabic,
+  prepareArabicQuery,
+  prepareArabicTarget,
+} from '../utils/arabicSearch';
 import { isolatedAudioEngine } from '../utils/audioManager';
 import { DuaItem, NoorAppSettings } from '../types/noor';
 
@@ -34,19 +39,26 @@ export const DuaView: React.FC<DuaViewProps> = ({
     }
   }, [pendingCategory]);
 
+  const indexedDuas = useMemo(
+    () =>
+      duas.map((d) => ({
+        item: d,
+        combinedTarget: prepareArabicTarget(`${d.text} ${d.title} ${d.category} ${d.reference}`),
+      })),
+    [duas]
+  );
+
   const filtered = useMemo(() => {
-    const q = query.trim();
-    return duas.filter((d) => {
-      const catOk = selectedCategory === 'الكل' || d.category === selectedCategory;
-      const qOk =
-        !q ||
-        d.text.includes(q) ||
-        d.title.includes(q) ||
-        d.category.includes(q) ||
-        d.reference.includes(q);
-      return catOk && qOk;
-    });
-  }, [duas, selectedCategory, query]);
+    const pq = prepareArabicQuery(query);
+    const hasQuery = Boolean(pq.stripped || pq.alefExpanded);
+    return indexedDuas
+      .filter(({ item: d, combinedTarget }) => {
+        const catOk = selectedCategory === 'الكل' || d.category === selectedCategory;
+        const qOk = !hasQuery || matchesPreparedArabic(combinedTarget, pq);
+        return catOk && qOk;
+      })
+      .map((x) => x.item);
+  }, [indexedDuas, selectedCategory, query]);
 
   return (
     <div className="space-y-6">

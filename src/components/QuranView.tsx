@@ -21,6 +21,11 @@ import {
 } from 'lucide-react';
 import { QURAN_DISCOVERY_TOPICS } from '../data/islamicContent';
 import { SECRET_POINTS_CODE, getPageCoverSkin } from '../data/skinsCatalog';
+import {
+  matchesPreparedArabic,
+  prepareArabicQuery,
+  prepareArabicTarget,
+} from '../utils/arabicSearch';
 import { isolatedAudioEngine } from '../utils/audioManager';
 import { NoorAppSettings, NoorTab, QuranAyah, QuranBookmark, QuranSurah } from '../types/noor';
 import { MushafOrnamentCorners } from './PageCoverFrame';
@@ -42,13 +47,6 @@ interface QuranViewProps {
   onNavigateTab?: (tab: NoorTab) => void;
   onToggleTheme?: () => void;
   onSecretCodeEntered?: () => void;
-}
-
-function stripTashkeel(input: string): string {
-  return input
-    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
-    .replace(/ٱ/g, 'ا')
-    .replace(/[أإآ]/g, 'ا');
 }
 
 function toArabicDigits(num: number): string {
@@ -245,30 +243,44 @@ export const QuranView: React.FC<QuranViewProps> = ({
     [surahs, settings.lastReadSurah]
   );
 
-  const normalizedQuery = stripTashkeel(query.trim());
+  const indexedSurahs = useMemo(
+    () =>
+      surahs.map((s) => ({
+        surah: s,
+        nameTarget: prepareArabicTarget(s.name),
+        ayahTargets: s.ayahs.map((a) => ({ ayah: a, target: prepareArabicTarget(a.t) })),
+      })),
+    [surahs]
+  );
+
+  const preparedQuery = useMemo(() => prepareArabicQuery(query), [query]);
 
   const verseSearchMatches = useMemo(() => {
-    if (!normalizedQuery || normalizedQuery.length < 2) return [];
+    if (!preparedQuery.stripped || preparedQuery.stripped.length < 2) return [];
     const hits: Array<{ surah: QuranSurah; n: number; t: string }> = [];
-    for (const s of surahs) {
-      for (const a of s.ayahs) {
-        if (stripTashkeel(a.t).includes(normalizedQuery)) {
-          hits.push({ surah: s, n: a.n, t: a.t });
+    for (const item of indexedSurahs) {
+      for (const a of item.ayahTargets) {
+        if (matchesPreparedArabic(a.target, preparedQuery)) {
+          hits.push({ surah: item.surah, n: a.ayah.n, t: a.ayah.t });
           if (hits.length >= 40) return hits;
         }
       }
     }
     return hits;
-  }, [surahs, normalizedQuery]);
+  }, [indexedSurahs, preparedQuery]);
 
   const filteredSurahs = useMemo(() => {
-    if (!normalizedQuery) return surahs;
-    return surahs.filter(
-      (s) =>
-        stripTashkeel(s.name).includes(normalizedQuery) ||
-        s.englishName.toLowerCase().includes(query.trim().toLowerCase())
-    );
-  }, [surahs, normalizedQuery, query]);
+    const rawTrimmed = query.trim().toLowerCase();
+    if (!rawTrimmed) return surahs;
+    return indexedSurahs
+      .filter(
+        ({ surah: s, nameTarget }) =>
+          matchesPreparedArabic(nameTarget, preparedQuery) ||
+          s.englishName.toLowerCase().includes(rawTrimmed) ||
+          String(s.number) === rawTrimmed
+      )
+      .map((item) => item.surah);
+  }, [surahs, indexedSurahs, preparedQuery, query]);
 
   if (activeSlide && activeSlideIndex !== null) {
     const activeSurah = activeSlide.surah;
@@ -772,7 +784,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
             }
             setQuery(val);
           }}
-          placeholder="ابحث باسم السورة أو بكلمات من الآية الكريمة..."
+          placeholder="ابحث باسم السورة أو الآية (مع أو بدون تشكيل)..."
           className="min-h-[44px] w-full rounded-2xl border border-[#D8CEB8] bg-white py-2.5 pr-11 pl-4 text-sm outline-none focus:border-[#0B3D2E] dark:border-[#234136] dark:bg-[#10231C] dark:focus:border-[#34B288]"
         />
       </div>

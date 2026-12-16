@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nooryawmak.data.ArabicSearchUtil
 import com.nooryawmak.ui.NoorViewModel
 import com.nooryawmak.ui.theme.NoorSurfaceCard
 import com.nooryawmak.ui.theme.SoftGold
@@ -56,15 +57,22 @@ fun HadithScreen(viewModel: NoorViewModel, onBack: () -> Unit) {
         listOf("الكل") + hadiths.map { it.collectionName }.distinct()
     }
 
-    val filtered = remember(hadiths, selectedCollection, search) {
-        hadiths.filter { h ->
-            val matchCol = selectedCollection == "الكل" || h.collectionName == selectedCollection
-            val matchQuery = search.isBlank() ||
-                h.text.contains(search) ||
-                h.narrator.contains(search) ||
-                h.bookName.contains(search)
-            matchCol && matchQuery
+    val indexedHadiths = remember(hadiths) {
+        hadiths.map { h ->
+            h to ArabicSearchUtil.prepareTarget("${h.text} ${h.narrator} ${h.compiler} ${h.bookName}")
         }
+    }
+
+    val filtered = remember(indexedHadiths, selectedCollection, search) {
+        val pq = ArabicSearchUtil.prepareQuery(search)
+        val hasQuery = pq.stripped.isNotEmpty() || pq.alefExpanded.isNotEmpty()
+        indexedHadiths
+            .filter { (h, combinedTarget) ->
+                val matchCol = selectedCollection == "الكل" || h.collectionName == selectedCollection
+                val matchQuery = !hasQuery || ArabicSearchUtil.matchesPrepared(combinedTarget, pq)
+                matchCol && matchQuery
+            }
+            .map { it.first }
     }
 
     Scaffold(

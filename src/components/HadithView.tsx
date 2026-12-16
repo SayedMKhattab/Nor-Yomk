@@ -1,6 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, Heart, Search, Share2 } from 'lucide-react';
 import { SECRET_POINTS_CODE } from '../data/skinsCatalog';
+import {
+  matchesPreparedArabic,
+  prepareArabicQuery,
+  prepareArabicTarget,
+} from '../utils/arabicSearch';
 import { HadithItem, NoorAppSettings } from '../types/noor';
 
 interface HadithViewProps {
@@ -30,19 +35,28 @@ export const HadithView: React.FC<HadithViewProps> = ({
     return ['الكل', ...names];
   }, [hadiths]);
 
+  const indexedHadiths = useMemo(
+    () =>
+      hadiths.map((h) => ({
+        item: h,
+        combinedTarget: prepareArabicTarget(
+          `${h.text} ${h.narrator} ${h.compiler} ${h.bookName}`
+        ),
+      })),
+    [hadiths]
+  );
+
   const filtered = useMemo(() => {
-    const q = query.trim();
-    return hadiths.filter((h) => {
-      const colOk = selectedCollection === 'الكل' || h.collectionName === selectedCollection;
-      const qOk =
-        !q ||
-        h.text.includes(q) ||
-        h.narrator.includes(q) ||
-        h.compiler.includes(q) ||
-        h.bookName.includes(q);
-      return colOk && qOk;
-    });
-  }, [hadiths, selectedCollection, query]);
+    const pq = prepareArabicQuery(query);
+    const hasQuery = Boolean(pq.stripped || pq.alefExpanded);
+    return indexedHadiths
+      .filter(({ item: h, combinedTarget }) => {
+        const colOk = selectedCollection === 'الكل' || h.collectionName === selectedCollection;
+        const qOk = !hasQuery || matchesPreparedArabic(combinedTarget, pq);
+        return colOk && qOk;
+      })
+      .map((x) => x.item);
+  }, [indexedHadiths, selectedCollection, query]);
 
   return (
     <div className="space-y-6">

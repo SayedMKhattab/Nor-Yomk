@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nooryawmak.NoorTab
+import com.nooryawmak.data.ArabicSearchUtil
 import com.nooryawmak.data.local.prefs.NoorSkinsCatalog
 import com.nooryawmak.data.model.AudioAvailability
 import com.nooryawmak.data.model.AudioCategory
@@ -957,7 +958,7 @@ fun QuranScreen(
                     searchQuery = it
                 }
             },
-            label = { Text("ابحث باسم السورة أو نص الآية") },
+            label = { Text("ابحث باسم السورة أو الآية (مع أو بدون تشكيل)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -1001,15 +1002,100 @@ fun QuranScreen(
                 item { Spacer(modifier = Modifier.height(16.dp)) }
             }
         } else {
-            val filteredSurahs = remember(surahs, searchQuery) {
-                if (searchQuery.isBlank()) surahs
-                else surahs.filter { s ->
-                    s.name.contains(searchQuery) ||
-                        s.englishName.contains(searchQuery, ignoreCase = true) ||
-                        s.ayahs.any { a -> a.t.contains(searchQuery) }
+            val indexedQuran = remember(surahs) {
+                surahs.map { surah ->
+                    Triple(
+                        surah,
+                        ArabicSearchUtil.prepareTarget(surah.name),
+                        surah.ayahs.map { ayah -> ayah to ArabicSearchUtil.prepareTarget(ayah.t) }
+                    )
                 }
             }
+            val preparedQuery = remember(searchQuery) { ArabicSearchUtil.prepareQuery(searchQuery) }
+            val trimmedRawQuery = remember(searchQuery) { searchQuery.trim() }
+
+            val verseSearchMatches = remember(indexedQuran, preparedQuery) {
+                if (preparedQuery.stripped.length < 2) {
+                    emptyList()
+                } else {
+                    val hits = mutableListOf<Pair<QuranSurahDto, QuranAyahDto>>()
+                    for ((surah, _, indexedAyahs) in indexedQuran) {
+                        for ((ayah, ayahTarget) in indexedAyahs) {
+                            if (ArabicSearchUtil.matchesPrepared(ayahTarget, preparedQuery)) {
+                                hits.add(surah to ayah)
+                                if (hits.size >= 40) break
+                            }
+                        }
+                        if (hits.size >= 40) break
+                    }
+                    hits.toList()
+                }
+            }
+
+            val filteredSurahs = remember(surahs, indexedQuran, preparedQuery, trimmedRawQuery) {
+                if (trimmedRawQuery.isBlank()) {
+                    surahs
+                } else {
+                    indexedQuran
+                        .filter { (surah, nameTarget, _) ->
+                            ArabicSearchUtil.matchesPrepared(nameTarget, preparedQuery) ||
+                                surah.englishName.contains(trimmedRawQuery, ignoreCase = true) ||
+                                surah.number.toString() == trimmedRawQuery
+                        }
+                        .map { it.first }
+                }
+            }
+
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (verseSearchMatches.isNotEmpty()) {
+                    item(key = "verse_hits_header") {
+                        Text(
+                            text = "نتائج البحث في الآيات (${verseSearchMatches.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    items(
+                        items = verseSearchMatches,
+                        key = { (surah, ayah) -> "hit_${surah.number}_${ayah.n}" }
+                    ) { (surah, ayah) ->
+                        NoorSurfaceCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { openSurah(surah, ayah.n) },
+                            contentPadding = 14.dp
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "${surah.name} · الآية ${ayah.n}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = ayah.t,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontFamily = QuranicFontFamily
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (filteredSurahs.isNotEmpty() && verseSearchMatches.isNotEmpty()) {
+                    item(key = "surah_hits_header") {
+                        Text(
+                            text = "السور المطابقة (${filteredSurahs.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                }
+
                 items(filteredSurahs, key = { it.number }) { surah ->
                     NoorSurfaceCard(
                         modifier = Modifier
@@ -1030,6 +1116,19 @@ fun QuranScreen(
                         }
                     }
                 }
+
+                if (trimmedRawQuery.isNotBlank() && filteredSurahs.isEmpty() && verseSearchMatches.isEmpty()) {
+                    item(key = "empty_search") {
+                        NoorSurfaceCard(contentPadding = 18.dp) {
+                            Text(
+                                text = "لا توجد نتائج مطابقة للبحث في أسماء السور أو الآيات.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
                 item { Spacer(modifier = Modifier.height(16.dp)) }
             }
         }

@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nooryawmak.data.ArabicSearchUtil
 import com.nooryawmak.data.model.AudioAvailability
 import com.nooryawmak.data.model.AudioCategory
 import com.nooryawmak.data.seed.IslamicContentSeed
@@ -63,15 +64,22 @@ fun DuaScreen(
         }
     }
 
-    val filtered = remember(duas, selectedCategory, searchQuery) {
-        duas.filter { dua ->
-            val matchCat = selectedCategory == "الكل" || dua.category == selectedCategory
-            val matchSearch = searchQuery.isBlank() ||
-                dua.text.contains(searchQuery) ||
-                dua.title.contains(searchQuery) ||
-                dua.category.contains(searchQuery)
-            matchCat && matchSearch
+    val indexedDuas = remember(duas) {
+        duas.map { dua ->
+            dua to ArabicSearchUtil.prepareTarget("${dua.text} ${dua.title} ${dua.category} ${dua.reference}")
         }
+    }
+
+    val filtered = remember(indexedDuas, selectedCategory, searchQuery) {
+        val pq = ArabicSearchUtil.prepareQuery(searchQuery)
+        val hasQuery = pq.stripped.isNotEmpty() || pq.alefExpanded.isNotEmpty()
+        indexedDuas
+            .filter { (dua, combinedTarget) ->
+                val matchCat = selectedCategory == "الكل" || dua.category == selectedCategory
+                val matchSearch = !hasQuery || ArabicSearchUtil.matchesPrepared(combinedTarget, pq)
+                matchCat && matchSearch
+            }
+            .map { it.first }
     }
 
     Column(
