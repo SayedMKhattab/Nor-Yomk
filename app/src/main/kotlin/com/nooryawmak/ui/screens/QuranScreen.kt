@@ -59,13 +59,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -175,19 +175,19 @@ fun QuranScreen(
         slides.toList()
     }
 
-    var isReadingMode by remember { mutableStateOf(false) }
-    var targetSlideIndex by remember { mutableIntStateOf(0) }
+    var isReadingMode by rememberSaveable { mutableStateOf(false) }
+    var targetSlideIndex by rememberSaveable { mutableIntStateOf(0) }
     var jumpTrigger by remember { mutableIntStateOf(0) }
-    var mushafSepia by remember { mutableStateOf(true) }
+    var mushafSepia by rememberSaveable { mutableStateOf(true) }
     var selectedAyahForTafsir by remember { mutableStateOf<Pair<QuranSurahDto, QuranAyahDto>?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedTopicId by remember { mutableStateOf<String?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedTopicId by rememberSaveable { mutableStateOf<String?>(null) }
 
     var topBarVisible by remember { mutableStateOf(false) }
     var topBarTick by remember { mutableIntStateOf(0) }
     var bottomBarVisible by remember { mutableStateOf(false) }
     var bottomBarTick by remember { mutableIntStateOf(0) }
-    var lastHandledRequestKey by remember { mutableIntStateOf(0) }
+    var lastHandledRequestKey by rememberSaveable { mutableIntStateOf(0) }
 
     BackHandler(enabled = isReadingMode) {
         if (selectedAyahForTafsir != null) {
@@ -199,12 +199,6 @@ fun QuranScreen(
 
     LaunchedEffect(isReadingMode) {
         onReadingModeChanged(isReadingMode)
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            onReadingModeChanged(false)
-        }
     }
 
     LaunchedEffect(topBarVisible, topBarTick) {
@@ -271,8 +265,13 @@ fun QuranScreen(
 
         LaunchedEffect(pagerState.settledPage, allMushafSlides) {
             val slide = allMushafSlides.getOrNull(pagerState.settledPage) ?: return@LaunchedEffect
-            val firstAyahNum = slide.ayahs.firstOrNull()?.n ?: 1
-            viewModel.updateLastReadQuran(slide.surah.number, firstAyahNum)
+            val keepResumedAyah =
+                settings.lastReadSurah == slide.surah.number &&
+                    slide.ayahs.any { it.n == settings.lastReadAyah }
+            if (!keepResumedAyah) {
+                val firstAyahNum = slide.ayahs.firstOrNull()?.n ?: 1
+                viewModel.updateLastReadQuran(slide.surah.number, firstAyahNum)
+            }
         }
 
         val currentSlide = allMushafSlides.getOrNull(pagerState.currentPage) ?: allMushafSlides.first()

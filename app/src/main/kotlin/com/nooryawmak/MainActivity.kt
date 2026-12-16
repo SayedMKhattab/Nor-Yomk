@@ -1,6 +1,7 @@
 package com.nooryawmak
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -295,6 +298,31 @@ private fun NoorRootContent(
                     }
                     if (batteryRestricted) {
                         Text("• استثناء التطبيق من توفير البطارية", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "سيتم فتح نافذة السماح المباشرة لتطبيق «نور يومك» مباشرة دون الحاجة للبحث في القائمة.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (alarmMissing) {
+                            OutlinedButton(
+                                onClick = {
+                                    showSpecialPermissionsDialog = false
+                                    requestIgnoreBatteryOptimizationsForApp(context)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("استثناء البطارية الآن (مباشر)")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                showSpecialPermissionsDialog = false
+                                openAppDetailsSettings(context)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("فتح صفحة التطبيق (البطارية والأذونات)")
+                        }
                     }
                 }
             },
@@ -311,12 +339,10 @@ private fun NoorRootContent(
                             )
                         }
                     } else if (batteryRestricted) {
-                        runCatching {
-                            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                        }
+                        requestIgnoreBatteryOptimizationsForApp(context)
                     }
                 }) {
-                    Text("منح الأذونات الآن")
+                    Text(if (alarmMissing) "تفعيل المنبه الدقيق" else "استثناء البطارية الآن")
                 }
             },
             dismissButton = {
@@ -643,4 +669,40 @@ private fun isExactAlarmPermissionMissing(context: Context): Boolean {
 private fun isBatteryOptimizationRestricted(context: Context): Boolean {
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
     return !powerManager.isIgnoringBatteryOptimizations(context.packageName)
+}
+
+@SuppressLint("BatteryLife")
+internal fun requestIgnoreBatteryOptimizationsForApp(context: Context) {
+    val packageUri = Uri.parse("package:${context.packageName}")
+    val directDialog = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (directDialog.resolveActivity(context.packageManager) != null) {
+        val launched = runCatching {
+            context.startActivity(directDialog)
+            true
+        }.getOrDefault(false)
+        if (launched) return
+    }
+    openAppDetailsSettings(context)
+}
+
+internal fun openAppDetailsSettings(context: Context) {
+    val packageUri = Uri.parse("package:${context.packageName}")
+    val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val launched = runCatching {
+        context.startActivity(appDetails)
+        true
+    }.getOrDefault(false)
+    if (!launched) {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+        }
+    }
 }

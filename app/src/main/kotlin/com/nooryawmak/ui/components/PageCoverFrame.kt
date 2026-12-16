@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -224,31 +225,30 @@ fun PageCoverFrame(
     frameVisible: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
-    if (!frameVisible) {
-        Box(modifier = modifier.fillMaxSize(), content = content)
-        return
-    }
-
     val canvasColor = if (isDarkTheme) skin.canvasDark else skin.canvasLight
     val borderColor = if (isDarkTheme) skin.borderDark else skin.borderLight
     val accentColor = if (isDarkTheme) skin.accentDark else skin.accentLight
     val headerBg = if (isDarkTheme) skin.headerBgDark else skin.headerBgLight
     val isCustom = skin.id != DEFAULT_PAGE_SKIN_ID
+    val showVisualFrame = frameVisible && isCustom
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(canvasColor)
-            .padding(horizontal = if (isCustom) 6.dp else 0.dp, vertical = if (isCustom) 4.dp else 0.dp)
+            .then(if (frameVisible) Modifier.background(canvasColor) else Modifier)
+            .padding(
+                horizontal = if (showVisualFrame) 6.dp else 0.dp,
+                vertical = if (showVisualFrame) 4.dp else 0.dp
+            )
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(if (isCustom) 22.dp else 0.dp),
-            color = canvasColor,
-            border = if (isCustom) BorderStroke(1.8.dp, borderColor.copy(alpha = 0.78f)) else null
+            shape = if (showVisualFrame) RoundedCornerShape(22.dp) else RectangleShape,
+            color = if (frameVisible) canvasColor else Color.Transparent,
+            border = if (showVisualFrame) BorderStroke(1.8.dp, borderColor.copy(alpha = 0.78f)) else null
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                if (isCustom) {
+                if (showVisualFrame) {
                     MushafOrnamentOverlay(
                         skin = skin,
                         isDarkTheme = isDarkTheme,
@@ -259,7 +259,7 @@ fun PageCoverFrame(
                 }
 
                 Column(modifier = Modifier.fillMaxSize()) {
-                    if (isCustom) {
+                    if (showVisualFrame) {
                         Surface(
                             onClick = onOpenPageSkins,
                             color = headerBg.copy(alpha = 0.94f),

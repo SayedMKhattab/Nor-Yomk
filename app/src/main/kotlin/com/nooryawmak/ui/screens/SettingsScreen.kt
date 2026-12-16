@@ -25,6 +25,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,9 +35,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nooryawmak.data.model.CalculationMethod
 import com.nooryawmak.data.model.IslamicConstants
+import com.nooryawmak.openAppDetailsSettings
+import com.nooryawmak.requestIgnoreBatteryOptimizationsForApp
 import com.nooryawmak.ui.NoorViewModel
 import com.nooryawmak.ui.theme.NoorSurfaceCard
 import com.nooryawmak.ui.theme.SoftGold
@@ -54,10 +60,22 @@ fun SettingsScreen(
     var showMethodMenu by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    val dndGranted = nm.isNotificationPolicyAccessGranted
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-    val batteryUnrestricted = pm.isIgnoringBatteryOptimizations(context.packageName)
+    var dndGranted by remember { mutableStateOf(nm.isNotificationPolicyAccessGranted) }
+    var batteryUnrestricted by remember { mutableStateOf(pm.isIgnoringBatteryOptimizations(context.packageName)) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                dndGranted = nm.isNotificationPolicyAccessGranted
+                batteryUnrestricted = pm.isIgnoringBatteryOptimizations(context.packageName)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val channelAudit = remember(settings.dhikrSoundMode) { viewModel.inspectNotificationChannels() }
 
     val totalWeekDhikr = monthlyStats.take(7).sumOf { it.dhikrCount }
@@ -216,12 +234,25 @@ fun SettingsScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                            requestIgnoreBatteryOptimizationsForApp(context)
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (batteryUnrestricted) "البطارية غير مقيدة (موصى به ✓)" else "استثناء التطبيق من تحسين البطارية")
+                        Text(if (batteryUnrestricted) "البطارية غير مقيدة (موصى به ✓)" else "استثناء التطبيق من تحسين البطارية (مباشر)")
                     }
+                    OutlinedButton(
+                        onClick = {
+                            openAppDetailsSettings(context)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("فتح صفحة التطبيق مباشرة (البطارية والأذونات)")
+                    }
+                    Text(
+                        text = "في هواتف أوبو وريلمي وشاومي وسامسونج: إذا لم تظهر نافذة السماح أو لم تجد التطبيق في قائمة البطارية، افتح «صفحة التطبيق مباشرة» ثم اختر استهلاك البطارية ← السماح بالنشاط في الخلفية / غير مقيد.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
