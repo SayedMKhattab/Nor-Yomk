@@ -44,6 +44,10 @@ class NoorBackgroundAudioService : Service() {
     private var focusRequest: AudioFocusRequest? = null
     private var audioManager: AudioManager? = null
     private var currentNotificationId: Int = DEFAULT_NOTIFICATION_ID
+    private var currentTitle: String = ""
+    private var currentBody: String = ""
+    private var currentChannelId: String = NotificationChannels.CHANNEL_ADHAN_ENGINE_V2
+    private var currentHighPriority: Boolean = true
 
     override fun onCreate() {
         super.onCreate()
@@ -66,14 +70,19 @@ class NoorBackgroundAudioService : Service() {
         val notifId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, DEFAULT_NOTIFICATION_ID)
         val useAlarmUsage = intent.getBooleanExtra(EXTRA_USE_ALARM_USAGE, category == AudioCategory.ADHAN)
         val stopLabel = intent.getStringExtra(EXTRA_STOP_LABEL) ?: if (category == AudioCategory.ADHAN) "إيقاف الأذان" else "إيقاف الصوت"
+        val highPriority = useAlarmUsage || category == AudioCategory.ADHAN || category == AudioCategory.DHIKR
         currentNotificationId = notifId
+        currentTitle = title
+        currentBody = body
+        currentChannelId = channelId
+        currentHighPriority = highPriority
 
         val notification = buildForegroundNotification(
             channelId = channelId,
             title = title,
             body = body,
             stopLabel = stopLabel,
-            highPriority = useAlarmUsage || category == AudioCategory.ADHAN || category == AudioCategory.DHIKR
+            highPriority = highPriority
         )
 
         val startedForeground = runCatching {
@@ -96,7 +105,7 @@ class NoorBackgroundAudioService : Service() {
         val engine = NoorAudioEngine.getInstance(applicationContext)
         val (_, uri) = engine.resolveAudioSource(category, fileName)
         if (uri == null) {
-            stopForeground(STOP_FOREGROUND_DETACH)
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -161,6 +170,37 @@ class NoorBackgroundAudioService : Service() {
             builder.setFullScreenIntent(openPi, true)
         }
         builder.build()
+    }
+
+    private fun buildDismissibleNotification(
+        channelId: String,
+        title: String,
+        body: String,
+        highPriority: Boolean
+    ) = run {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPi = PendingIntent.getActivity(
+            this,
+            currentNotificationId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(R.drawable.ic_crescent_logo)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(if (highPriority) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_LOW)
+            .setCategory(if (channelId.contains("adhan") || channelId.contains("qiyam")) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openPi)
+            .build()
     }
 
     private fun acquireWakeLock(timeoutMs: Long) {
@@ -288,7 +328,18 @@ class NoorBackgroundAudioService : Service() {
 
     private fun finishKeepingDismissibleNotification() {
         releasePlayerAndFocus()
+        val notifId = currentNotificationId
+        val dismissible = buildDismissibleNotification(
+            channelId = currentChannelId,
+            title = currentTitle,
+            body = currentBody,
+            highPriority = currentHighPriority
+        )
         runCatching { stopForeground(STOP_FOREGROUND_DETACH) }
+        runCatching {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(notifId, dismissible)
+        }
         stopSelf()
     }
 

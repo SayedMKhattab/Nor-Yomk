@@ -11,7 +11,6 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.nooryawmak.LockScreenCardActivity
@@ -23,12 +22,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 /**
- * Lightweight background service that listens to ACTION_SCREEN_OFF / ACTION_SCREEN_ON /
- * ACTION_USER_PRESENT so the Lock Screen Quran Ayah / Dhikr card automatically changes
- * every single time the user locks and unlocks their phone.
+ * Lightweight background listener for ACTION_SCREEN_OFF / ACTION_SCREEN_ON.
+ * Does NOT show any notification card on the lock screen (uses VISIBILITY_SECRET + IMPORTANCE_MIN).
+ * Instead, launches the pure background-free floating LockScreenCardActivity text directly over
+ * the user's real wallpaper when the screen turns on — working even when lock-screen notifications
+ * are hidden for privacy.
  */
 class LockScreenContentService : Service() {
 
@@ -39,20 +39,18 @@ class LockScreenContentService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {
-                    // Prepare a brand-new Ayah/Dhikr immediately when locking so it is already
-                    // waiting crisply on the lock screen the instant the user lights it up!
+                    // Advance to a fresh Ayah/Dhikr silently while screen is off
                     scope.launch {
-                        val item = LockScreenContentProvider.getCurrentOrNextItem(
+                        LockScreenContentProvider.getCurrentOrNextItem(
                             applicationContext,
                             advance = true
                         )
-                        updateNotification(item)
                     }
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     scope.launch {
                         val settings = SettingsDataStore(applicationContext).getSnapshot()
-                        if (settings.lockScreenCardEnabled && settings.lockScreenFullScreenEnabled) {
+                        if (settings.lockScreenCardEnabled) {
                             val item = LockScreenContentProvider.getCurrentOrNextItem(
                                 applicationContext,
                                 advance = false
@@ -71,11 +69,10 @@ class LockScreenContentService : Service() {
                 }
                 Intent.ACTION_USER_PRESENT -> {
                     scope.launch {
-                        val item = LockScreenContentProvider.getCurrentOrNextItem(
+                        LockScreenContentProvider.getCurrentOrNextItem(
                             applicationContext,
                             advance = true
                         )
-                        updateNotification(item)
                     }
                 }
             }
@@ -95,12 +92,16 @@ class LockScreenContentService : Service() {
             return START_NOT_STICKY
         }
 
-        val advance = intent?.action == ACTION_NEXT_ITEM
-        val initialItem = LockScreenContentProvider.getCurrentOrNextItem(
-            applicationContext,
-            advance = advance
-        )
-        val notification = buildLockScreenNotification(initialItem)
+        if (intent?.action == ACTION_NEXT_ITEM) {
+            scope.launch {
+                LockScreenContentProvider.getCurrentOrNextItem(
+                    applicationContext,
+                    advance = true
+                )
+            }
+        }
+
+        val notification = buildSilentKeepAliveNotification()
 
         val startedFg = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -116,8 +117,8 @@ class LockScreenContentService : Service() {
         }.getOrDefault(false)
 
         if (!startedFg) {
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            runCatching { nm.notify(NOTIFICATION_ID, notification) }
+            stopSelf(startId)
+            return START_NOT_STICKY
         }
 
         return START_STICKY
@@ -141,57 +142,32 @@ class LockScreenContentService : Service() {
         }
     }
 
-    private fun updateNotification(item: LockScreenCardItem) {
-        val settings = runBlocking { SettingsDataStore(applicationContext).getSnapshot() }
-        if (!settings.lockScreenCardEnabled) return
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        runCatching { nm.notify(NOTIFICATION_ID, buildLockScreenNotification(item)) }
-    }
-
-    private fun buildLockScreenNotification(item: LockScreenCardItem): Notification {
-        val openCardIntent = Intent(this, LockScreenCardActivity::class.java).apply {
+    /**
+     * Strictly secret & minimal foreground notification only required by Android to keep
+     * listening for screen on/off. Never appears on the lock screen.
+     */
+    private fun buildSilentKeepAliveNotification(): Notification {
+        val openIntent = Intent(this, LockScreenCardActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(LockScreenCardActivity.EXTRA_ITEM_ID, item.id)
         }
-        val openCardPi = PendingIntent.getActivity(
+        val openPi = PendingIntent.getActivity(
             this,
-            6001,
-            openCardIntent,
+            7001,
+            openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
-        val nextIntent = Intent(this, LockScreenActionReceiver::class.java).apply {
-            action = ACTION_NEXT_ITEM
-        }
-        val nextPi = PendingIntent.getBroadcast(
-            this,
-            6002,
-            nextIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val remoteViews = RemoteViews(packageName, R.layout.lock_screen_card_notification).apply {
-            setTextViewText(R.id.lock_card_text, item.text)
-            setTextViewText(R.id.lock_card_source, item.sourceAr)
-            setOnClickPendingIntent(R.id.lock_card_refresh, nextPi)
-            setOnClickPendingIntent(R.id.lock_card_root, openCardPi)
-        }
 
         return NotificationCompat.Builder(this, NotificationChannels.CHANNEL_LOCK_SCREEN_CARD_V1)
             .setSmallIcon(R.drawable.ic_crescent_logo)
-            .setContentTitle(item.sourceAr)
-            .setContentText(item.text)
-            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomContentView(remoteViews)
-            .setCustomBigContentView(remoteViews)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentTitle("نور يومك")
+            .setContentText("عرض الآية أو الذكر على شاشة القفل مفعّل")
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setSilent(true)
-            .setContentIntent(openCardPi)
-            .addAction(0, "تغيير ↻", nextPi)
+            .setContentIntent(openPi)
             .build()
     }
 
@@ -207,7 +183,8 @@ class LockScreenContentService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val NOTIFICATION_ID = 6001
+        // Distinct from MorningEveningAdhkarReceiver (6001/6002) to avoid notification ID collision
+        const val NOTIFICATION_ID = 7001
         const val ACTION_REFRESH = "com.nooryawmak.action.LOCKSCREEN_REFRESH"
         const val ACTION_NEXT_ITEM = "com.nooryawmak.action.LOCKSCREEN_NEXT"
         const val ACTION_STOP = "com.nooryawmak.action.LOCKSCREEN_STOP"

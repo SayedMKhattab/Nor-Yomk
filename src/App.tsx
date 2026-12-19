@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Clock,
@@ -141,6 +141,7 @@ export default function App() {
   const [showHadith, setShowHadith] = useState(false);
   const [showCreatorSupport, setShowCreatorSupport] = useState(false);
   const [showLockScreenPreview, setShowLockScreenPreview] = useState(false);
+  const navDepthRef = useRef(0);
 
   const [settings, setSettings] = useState<NoorAppSettings>(() => noorStorage.loadSettings());
   const [adhkar, setAdhkar] = useState<DhikrItem[]>(() => noorStorage.loadAdhkar());
@@ -905,10 +906,93 @@ export default function App() {
     }
   };
 
+  const pushNavState = useCallback(
+    (next: { tab: NoorTab; hadith: boolean; creatorSupport: boolean; lockPreview: boolean }) => {
+      if (
+        next.tab === activeTab &&
+        next.hadith === showHadith &&
+        next.creatorSupport === showCreatorSupport &&
+        next.lockPreview === showLockScreenPreview
+      ) {
+        return;
+      }
+      setActiveTab(next.tab);
+      setShowHadith(next.hadith);
+      setShowCreatorSupport(next.creatorSupport);
+      setShowLockScreenPreview(next.lockPreview);
+      if (typeof window !== 'undefined') {
+        const nextDepth = navDepthRef.current + 1;
+        navDepthRef.current = nextDepth;
+        window.history.pushState(
+          { noorNav: true, depth: nextDepth, snapshot: next },
+          ''
+        );
+      }
+    },
+    [activeTab, showHadith, showCreatorSupport, showLockScreenPreview]
+  );
+
+  const handleBackNavigation = useCallback(
+    (fallback: { tab: NoorTab; hadith: boolean; creatorSupport: boolean; lockPreview: boolean }) => {
+      if (typeof window !== 'undefined' && navDepthRef.current > 0) {
+        window.history.back();
+        return;
+      }
+      setActiveTab(fallback.tab);
+      setShowHadith(fallback.hadith);
+      setShowCreatorSupport(fallback.creatorSupport);
+      setShowLockScreenPreview(fallback.lockPreview);
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const initialSnapshot = {
+      tab: 'home' as NoorTab,
+      hadith: false,
+      creatorSupport: false,
+      lockPreview: false,
+    };
+    window.history.replaceState(
+      { noorNav: true, depth: 0, snapshot: initialSnapshot },
+      ''
+    );
+    navDepthRef.current = 0;
+
+    const onPopState = (event: PopStateEvent) => {
+      const state = event.state as {
+        noorNav?: boolean;
+        depth?: number;
+        snapshot?: { tab: NoorTab; hadith: boolean; creatorSupport: boolean; lockPreview: boolean };
+      } | null;
+
+      if (state?.noorNav && state.snapshot) {
+        navDepthRef.current = state.depth ?? 0;
+        setActiveTab(state.snapshot.tab);
+        setShowHadith(Boolean(state.snapshot.hadith));
+        setShowCreatorSupport(Boolean(state.snapshot.creatorSupport));
+        setShowLockScreenPreview(Boolean(state.snapshot.lockPreview));
+      } else {
+        navDepthRef.current = 0;
+        setActiveTab('home');
+        setShowHadith(false);
+        setShowCreatorSupport(false);
+        setShowLockScreenPreview(false);
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   const navigateTab = (tab: NoorTab) => {
-    setShowHadith(false);
-    setShowCreatorSupport(false);
-    setActiveTab(tab);
+    pushNavState({
+      tab,
+      hadith: false,
+      creatorSupport: false,
+      lockPreview: false,
+    });
   };
 
   const handleOpenPostPrayer = (prayer: PostPrayerKey) => {
@@ -1169,10 +1253,14 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => {
-                setShowHadith(false);
-                setShowCreatorSupport(true);
-              }}
+              onClick={() =>
+                pushNavState({
+                  tab: activeTab,
+                  hadith: false,
+                  creatorSupport: true,
+                  lockPreview: false,
+                })
+              }
               aria-label="دعم صاحب التطبيق"
               className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#C9A23F]/50 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0B3D2E] transition-colors hover:bg-[#F3EDE0] dark:border-[#C9A23F]/35 dark:bg-[#10231C] dark:text-[#E2BE62] dark:hover:bg-[#19332A]"
             >
@@ -1182,10 +1270,14 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => {
-                setShowCreatorSupport(false);
-                setShowHadith(true);
-              }}
+              onClick={() =>
+                pushNavState({
+                  tab: activeTab,
+                  hadith: true,
+                  creatorSupport: false,
+                  lockPreview: false,
+                })
+              }
               aria-label="الحديث الشريف"
               className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0B3D2E] px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#135E46] dark:bg-[#34B288] dark:text-[#06231A]"
             >
@@ -1265,7 +1357,14 @@ export default function App() {
               }
             }}
             onUpdateSettings={updateSettings}
-            onBack={() => setShowCreatorSupport(false)}
+            onBack={() =>
+              handleBackNavigation({
+                tab: activeTab,
+                hadith: false,
+                creatorSupport: false,
+                lockPreview: false,
+              })
+            }
           />
         ) : showHadith ? (
           <HadithView
@@ -1280,7 +1379,14 @@ export default function App() {
               });
             }}
             onShare={handleShare}
-            onBack={() => setShowHadith(false)}
+            onBack={() =>
+              handleBackNavigation({
+                tab: activeTab,
+                hadith: false,
+                creatorSupport: false,
+                lockPreview: false,
+              })
+            }
             onSecretCodeEntered={handleSecretCodeEntered}
           />
         ) : (
@@ -1309,8 +1415,22 @@ export default function App() {
                 onOpenPostPrayer={handleOpenPostPrayer}
                 onOpenSurah={handleOpenSurahFromShortcut}
                 onOpenMorningEveningAdhkar={handleOpenMorningEveningAdhkar}
-                onOpenHadith={() => setShowHadith(true)}
-                onOpenCreatorSupport={() => setShowCreatorSupport(true)}
+                onOpenHadith={() =>
+                  pushNavState({
+                    tab: activeTab,
+                    hadith: true,
+                    creatorSupport: false,
+                    lockPreview: false,
+                  })
+                }
+                onOpenCreatorSupport={() =>
+                  pushNavState({
+                    tab: activeTab,
+                    hadith: false,
+                    creatorSupport: true,
+                    lockPreview: false,
+                  })
+                }
               />
             )}
 
@@ -1565,15 +1685,30 @@ export default function App() {
                   setMorningEveningProgress(noorStorage.loadMorningEveningProgress());
                   showToast('تمت استعادة الإعدادات الافتراضية.');
                 }}
-                onOpenHadith={() => {
-                  setShowCreatorSupport(false);
-                  setShowHadith(true);
-                }}
-                onOpenCreatorSupport={() => {
-                  setShowHadith(false);
-                  setShowCreatorSupport(true);
-                }}
-                onOpenLockScreenPreview={() => setShowLockScreenPreview(true)}
+                onOpenHadith={() =>
+                  pushNavState({
+                    tab: activeTab,
+                    hadith: true,
+                    creatorSupport: false,
+                    lockPreview: false,
+                  })
+                }
+                onOpenCreatorSupport={() =>
+                  pushNavState({
+                    tab: activeTab,
+                    hadith: false,
+                    creatorSupport: true,
+                    lockPreview: false,
+                  })
+                }
+                onOpenLockScreenPreview={() =>
+                  pushNavState({
+                    tab: activeTab,
+                    hadith: false,
+                    creatorSupport: false,
+                    lockPreview: true,
+                  })
+                }
               />
             )}
           </>
@@ -1635,7 +1770,14 @@ export default function App() {
         isOpen={showLockScreenPreview}
         mode={settings.lockScreenContentMode ?? 'both'}
         adhkar={adhkar}
-        onClose={() => setShowLockScreenPreview(false)}
+        onClose={() =>
+          handleBackNavigation({
+            tab: activeTab,
+            hadith: showHadith,
+            creatorSupport: showCreatorSupport,
+            lockPreview: false,
+          })
+        }
         onShare={handleShare}
       />
     </div>

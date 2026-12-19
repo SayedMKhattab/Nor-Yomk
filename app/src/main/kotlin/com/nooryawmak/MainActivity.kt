@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -68,6 +69,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -154,6 +156,7 @@ private fun NoorRootContent(
 ) {
     var showSplash by remember { mutableStateOf(true) }
     var activeTab by remember { mutableStateOf(NoorTab.HOME) }
+    val tabBackStack = remember { mutableStateListOf<NoorTab>() }
     var showMissionsModal by remember { mutableStateOf(false) }
     var showStoreModal by remember { mutableStateOf(false) }
     var requestedStoreSection by remember { mutableStateOf("tasbih_skins") }
@@ -173,6 +176,23 @@ private fun NoorRootContent(
     var requestedDuaCategory by remember { mutableStateOf<String?>(null) }
     var duaRequestKey by remember { mutableIntStateOf(0) }
 
+    fun navigateToTab(target: NoorTab) {
+        if (target == activeTab) return
+        if (tabBackStack.lastOrNull() != activeTab) {
+            if (tabBackStack.size >= 20) tabBackStack.removeAt(0)
+            tabBackStack.add(activeTab)
+        }
+        activeTab = target
+    }
+
+    fun popBackTab() {
+        if (tabBackStack.isNotEmpty()) {
+            activeTab = tabBackStack.removeAt(tabBackStack.lastIndex)
+        } else if (activeTab != NoorTab.HOME) {
+            activeTab = NoorTab.HOME
+        }
+    }
+
     fun openMissionsModal() {
         showStoreModal = false
         showMissionsModal = true
@@ -191,7 +211,7 @@ private fun NoorRootContent(
         requestedPostPrayer = prayer
         requestedDhikrMode = "post_prayer"
         dhikrRequestKey += 1
-        activeTab = NoorTab.ADHKAR
+        navigateToTab(NoorTab.ADHKAR)
     }
 
     fun openMorningEveningAdhkar() {
@@ -200,7 +220,7 @@ private fun NoorRootContent(
         val hour = LocalTime.now().hour
         requestedDhikrMode = if (hour in 4..15) "morning" else "evening"
         dhikrRequestKey += 1
-        activeTab = NoorTab.ADHKAR
+        navigateToTab(NoorTab.ADHKAR)
     }
 
     fun openSurah(surahNumber: Int) {
@@ -208,7 +228,7 @@ private fun NoorRootContent(
         showStoreModal = false
         requestedSurah = surahNumber
         quranRequestKey += 1
-        activeTab = NoorTab.QURAN
+        navigateToTab(NoorTab.QURAN)
     }
 
     val context = LocalContext.current
@@ -374,6 +394,7 @@ private fun NoorRootContent(
     }
 
     if (showCreatorSupportModal) {
+        BackHandler { showCreatorSupportModal = false }
         CreatorSupportScreen(
             viewModel = viewModel,
             onBack = { showCreatorSupportModal = false }
@@ -382,6 +403,7 @@ private fun NoorRootContent(
     }
 
     if (showHadithModal) {
+        BackHandler { showHadithModal = false }
         HadithScreen(
             viewModel = viewModel,
             onBack = { showHadithModal = false }
@@ -390,6 +412,7 @@ private fun NoorRootContent(
     }
 
     if (showStoreModal) {
+        BackHandler { showStoreModal = false }
         StoreScreen(
             viewModel = viewModel,
             requestedSection = requestedStoreSection,
@@ -400,11 +423,12 @@ private fun NoorRootContent(
     }
 
     if (showMissionsModal) {
+        BackHandler { showMissionsModal = false }
         MissionsScreen(
             viewModel = viewModel,
             onOpenQuran = {
                 showMissionsModal = false
-                activeTab = NoorTab.QURAN
+                navigateToTab(NoorTab.QURAN)
             },
             onOpenStore = { openStoreSection("tasbih_skins") },
             onOpenMorningEveningAdhkar = { openMorningEveningAdhkar() },
@@ -412,6 +436,10 @@ private fun NoorRootContent(
             onBack = { showMissionsModal = false }
         )
         return
+    }
+
+    BackHandler(enabled = tabBackStack.isNotEmpty() || activeTab != NoorTab.HOME) {
+        popBackTab()
     }
 
     val hideScaffoldChrome = activeTab == NoorTab.QURAN && isQuranReadingFullscreen
@@ -565,7 +593,7 @@ private fun NoorRootContent(
                             val selected = activeTab == tab
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = { activeTab = tab },
+                                onClick = { navigateToTab(tab) },
                                 alwaysShowLabel = true,
                                 icon = {
                                     Column(
@@ -629,7 +657,7 @@ private fun NoorRootContent(
             when (activeTab) {
                 NoorTab.HOME -> HomeScreen(
                     viewModel = viewModel,
-                    onNavigateTab = { activeTab = it },
+                    onNavigateTab = { navigateToTab(it) },
                     onOpenMissions = { openMissionsModal() },
                     onOpenStore = { openStoreSection("tasbih_skins") },
                     onOpenHadith = { showHadithModal = true },
@@ -658,7 +686,7 @@ private fun NoorRootContent(
                     onOpenStore = { openStoreSection("tasbih_skins") },
                     onSelectAppTab = { tab ->
                         isQuranReadingFullscreen = false
-                        activeTab = tab
+                        navigateToTab(tab)
                     },
                     onReadingModeChanged = { isReading ->
                         isQuranReadingFullscreen = isReading

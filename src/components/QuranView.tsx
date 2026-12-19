@@ -209,6 +209,49 @@ export const QuranView: React.FC<QuranViewProps> = ({
     [allSlides, onSurahOpened]
   );
 
+  const readerHistoryPushedRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (activeSlideIndex !== null && !readerHistoryPushedRef.current) {
+      const currentState = (window.history.state ?? {}) as Record<string, unknown>;
+      window.history.pushState(
+        {
+          ...currentState,
+          noorNav: true,
+          snapshot: currentState.snapshot ?? {
+            tab: 'quran',
+            hadith: false,
+            creatorSupport: false,
+            lockPreview: false,
+          },
+          noorQuranReader: true,
+        },
+        ''
+      );
+      readerHistoryPushedRef.current = true;
+    } else if (activeSlideIndex === null && readerHistoryPushedRef.current) {
+      readerHistoryPushedRef.current = false;
+      if ((window.history.state as { noorQuranReader?: boolean } | null)?.noorQuranReader) {
+        window.history.back();
+      }
+    }
+  }, [activeSlideIndex]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = (event: PopStateEvent) => {
+      const state = event.state as { noorQuranReader?: boolean } | null;
+      if (!state?.noorQuranReader && readerHistoryPushedRef.current) {
+        readerHistoryPushedRef.current = false;
+        setActiveSlideIndex(null);
+        setSelectedAyah(null);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   useEffect(() => {
     if (activeSlideIndex === null) return;
     const onKeyDown = (e: KeyboardEvent) => {

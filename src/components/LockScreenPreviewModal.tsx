@@ -73,13 +73,7 @@ export const LockScreenPreviewModal: React.FC<LockScreenPreviewModalProps> = ({
           : 'bg-gradient-to-b from-[#CBD5E1] via-[#E2E8F0] to-[#94A3B8] text-[#0F172A]'
       }`}
     >
-      {/* Subtle scrim so white text remains crisp over bright sample wallpaper */}
-      {!isDarkWall && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/15"
-        />
-      )}
+      {/* Pure floating text only — zero background, zero card, zero scrim */}
 
       {/* Top Controls */}
       <div className="relative z-10 flex w-full max-w-md items-center justify-between gap-2">

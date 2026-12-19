@@ -75,6 +75,7 @@ fun SettingsScreen(
     var exactAlarmGranted by remember {
         mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms())
     }
+    var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -82,6 +83,7 @@ fun SettingsScreen(
                 dndGranted = nm.isNotificationPolicyAccessGranted
                 batteryUnrestricted = pm.isIgnoringBatteryOptimizations(context.packageName)
                 exactAlarmGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+                overlayGranted = Settings.canDrawOverlays(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -199,7 +201,7 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "نص هادئ (آية أو ذكر) يظهر أسفل الساعة على خلفيتك الأساسية دون تغييرها، ويتغير تلقائياً مع كل قفل وفتح.",
+                                text = "تظهر الآية أو الذكر كنص فقط فوق خلفيتك الأساسية دون أي خلفية أو إطار أو إشعار — وتعمل حتى لو كنت تخفي الإشعارات للخصوصية.",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -209,7 +211,7 @@ fun SettingsScreen(
                             onCheckedChange = { enabled ->
                                 viewModel.updateLockScreenSettings(
                                     enabled = enabled,
-                                    fullScreenEnabled = settings.lockScreenFullScreenEnabled,
+                                    fullScreenEnabled = true,
                                     contentMode = settings.lockScreenContentMode
                                 )
                             }
@@ -226,7 +228,7 @@ fun SettingsScreen(
                                 onClick = {
                                     viewModel.updateLockScreenSettings(
                                         enabled = settings.lockScreenCardEnabled,
-                                        fullScreenEnabled = settings.lockScreenFullScreenEnabled,
+                                        fullScreenEnabled = true,
                                         contentMode = key
                                     )
                                 },
@@ -236,33 +238,22 @@ fun SettingsScreen(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "عرض النص فوق خلفية القفل مباشرةً عند الإضاءة",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "اختياري: يحافظ على خلفيتك الأساسية ويعرض النص فقط أسفل الساعة بدون إطار.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    if (settings.lockScreenCardEnabled && !overlayGranted) {
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:${context.packageName}")
+                                        ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("السماح بالظهور التلقائي فوق شاشة القفل")
                         }
-                        Switch(
-                            checked = settings.lockScreenFullScreenEnabled,
-                            onCheckedChange = { full ->
-                                viewModel.updateLockScreenSettings(
-                                    enabled = settings.lockScreenCardEnabled,
-                                    fullScreenEnabled = full,
-                                    contentMode = settings.lockScreenContentMode
-                                )
-                            }
-                        )
                     }
 
                     Button(

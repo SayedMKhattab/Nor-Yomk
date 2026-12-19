@@ -190,11 +190,11 @@ fun QuranScreen(
     var bottomBarTick by remember { mutableIntStateOf(0) }
     var lastHandledRequestKey by rememberSaveable { mutableIntStateOf(0) }
 
-    BackHandler(enabled = isReadingMode) {
-        if (selectedAyahForTafsir != null) {
-            selectedAyahForTafsir = null
-        } else {
-            isReadingMode = false
+    BackHandler(enabled = isReadingMode || selectedAyahForTafsir != null || selectedTopicId != null) {
+        when {
+            selectedAyahForTafsir != null -> selectedAyahForTafsir = null
+            isReadingMode -> isReadingMode = false
+            selectedTopicId != null -> selectedTopicId = null
         }
     }
 

@@ -12,7 +12,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
@@ -47,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
@@ -60,7 +57,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nooryawmak.domain.lockscreen.LockScreenCardItem
 import com.nooryawmak.domain.lockscreen.LockScreenContentProvider
-import com.nooryawmak.domain.lockscreen.LockScreenContentService
 import com.nooryawmak.ui.theme.NoorYawmakTheme
 import com.nooryawmak.ui.theme.QuranicFontFamily
 import kotlinx.coroutines.delay
@@ -83,15 +79,13 @@ class LockScreenCardActivity : ComponentActivity() {
         setContent {
             NoorYawmakTheme(darkTheme = true, fontScale = 1.0f) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    LockScreenTextOverlay(
+                    LockScreenPureTextOverlay(
                         initialItem = initialItem,
                         onNextItem = {
-                            val next = LockScreenContentProvider.getCurrentOrNextItem(
+                            LockScreenContentProvider.getCurrentOrNextItem(
                                 applicationContext,
                                 advance = true
                             )
-                            LockScreenContentService.syncWithSettings(applicationContext, true)
-                            next
                         },
                         onClose = { finish() }
                     )
@@ -108,8 +102,9 @@ class LockScreenCardActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         }
-        // Keep the user's real system wallpaper visible directly behind this transparent window
+        // Pure transparent window showing user's real wallpaper untouched
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
     }
 
     companion object {
@@ -118,7 +113,7 @@ class LockScreenCardActivity : ComponentActivity() {
 }
 
 @Composable
-private fun LockScreenTextOverlay(
+private fun LockScreenPureTextOverlay(
     initialItem: LockScreenCardItem,
     onNextItem: () -> LockScreenCardItem,
     onClose: () -> Unit
@@ -142,26 +137,16 @@ private fun LockScreenTextOverlay(
     }
     val textShadow = remember {
         Shadow(
-            color = Color.Black.copy(alpha = 0.65f),
+            color = Color.Black.copy(alpha = 0.72f),
             offset = Offset(0f, 2f),
-            blurRadius = 10f
+            blurRadius = 12f
         )
     }
 
-    // Fully transparent over the user's real wallpaper — only a very gentle top scrim for legibility
+    // 100% transparent — ZERO background, ZERO scrim, ZERO box, ZERO card
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Black.copy(alpha = 0.28f),
-                        Color.Black.copy(alpha = 0.14f),
-                        Color.Transparent,
-                        Color.Black.copy(alpha = 0.22f)
-                    )
-                )
-            )
             .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
@@ -177,31 +162,24 @@ private fun LockScreenTextOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Subtle close button only
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(Color.Black.copy(alpha = 0.22f), CircleShape)
-                ) {
+                IconButton(onClick = onClose) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "إغلاق",
-                        tint = Color.White.copy(alpha = 0.9f),
-                        modifier = Modifier.size(18.dp)
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
-            // Clock & text-only Ayah/Dhikr directly beneath it — zero box, zero border, wallpaper untouched
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 80.dp),
+                    .padding(bottom = 84.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -227,14 +205,14 @@ private fun LockScreenTextOverlay(
                 AnimatedContent(
                     targetState = item,
                     transitionSpec = {
-                        fadeIn(tween(300)) togetherWith fadeOut(tween(200))
+                        fadeIn(tween(260)) togetherWith fadeOut(tween(180))
                     },
-                    label = "lock_screen_text_transition"
+                    label = "lock_screen_pure_text"
                 ) { current ->
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp),
+                            .padding(horizontal = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -242,8 +220,8 @@ private fun LockScreenTextOverlay(
                             text = current.text,
                             style = TextStyle(
                                 fontFamily = QuranicFontFamily,
-                                fontSize = 20.sp,
-                                lineHeight = 34.sp,
+                                fontSize = 21.sp,
+                                lineHeight = 36.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
                                 textAlign = TextAlign.Center,
@@ -253,7 +231,7 @@ private fun LockScreenTextOverlay(
                         Text(
                             text = current.sourceAr,
                             style = MaterialTheme.typography.labelMedium.copy(
-                                color = Color.White.copy(alpha = 0.85f),
+                                color = Color.White.copy(alpha = 0.88f),
                                 fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center,
                                 shadow = textShadow
@@ -263,24 +241,21 @@ private fun LockScreenTextOverlay(
                 }
             }
 
-            // Minimal floating text actions at bottom
             Row(
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(
-                    onClick = { item = onNextItem() }
-                ) {
+                TextButton(onClick = { item = onNextItem() }) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = "تغيير",
-                        tint = Color.White.copy(alpha = 0.92f),
+                        tint = Color.White.copy(alpha = 0.9f),
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.size(6.dp))
                     Text(
                         text = "تغيير",
-                        color = Color.White.copy(alpha = 0.92f),
+                        color = Color.White.copy(alpha = 0.9f),
                         style = MaterialTheme.typography.labelLarge.copy(shadow = textShadow)
                     )
                 }
@@ -300,13 +275,13 @@ private fun LockScreenTextOverlay(
                     Icon(
                         imageVector = Icons.Rounded.Share,
                         contentDescription = "مشاركة",
-                        tint = Color.White.copy(alpha = 0.92f),
+                        tint = Color.White.copy(alpha = 0.9f),
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.size(6.dp))
                     Text(
                         text = "مشاركة",
-                        color = Color.White.copy(alpha = 0.92f),
+                        color = Color.White.copy(alpha = 0.9f),
                         style = MaterialTheme.typography.labelLarge.copy(shadow = textShadow)
                     )
                 }

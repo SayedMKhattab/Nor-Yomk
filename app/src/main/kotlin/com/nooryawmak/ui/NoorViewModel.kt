@@ -660,7 +660,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
             }
             LockScreenContentService.syncWithSettings(appContext, enabled)
             _statusMessage.value = if (enabled) {
-                "تم تفعيل عرض الآيات والأذكار أسفل الساعة على شاشة القفل دون تغيير خلفيتك."
+                "تم تفعيل عرض الآية أو الذكر كنص فقط فوق شاشة القفل دون أي خلفية أو إشعار."
             } else {
                 "تم إيقاف عرض النص على شاشة القفل."
             }

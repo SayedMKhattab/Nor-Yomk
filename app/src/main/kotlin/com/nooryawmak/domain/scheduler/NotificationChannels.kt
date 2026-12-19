@@ -51,7 +51,7 @@ object NotificationChannels {
 
     const val CHANNEL_WEEKLY_CREATOR_ENGINE_V2 = "noor_weekly_creator_engine_v2"
     const val CHANNEL_MORNING_EVENING_ENGINE_V2 = "noor_morning_evening_engine_v2"
-    const val CHANNEL_LOCK_SCREEN_CARD_V1 = "noor_lock_screen_card_v1"
+    const val CHANNEL_LOCK_SCREEN_CARD_V1 = "noor_lock_screen_bg_v2"
 
     val dhikrCustomChannels: List<DhikrRawAudioChannel> = listOf(
         DhikrRawAudioChannel(
@@ -277,14 +277,14 @@ object NotificationChannels {
             },
             NotificationChannel(
                 CHANNEL_LOCK_SCREEN_CARD_V1,
-                "آية وذكر شاشة القفل",
-                NotificationManager.IMPORTANCE_LOW
+                "خدمة عرض شاشة القفل",
+                NotificationManager.IMPORTANCE_MIN
             ).apply {
-                description = "نص هادئ (آية أو ذكر) يظهر أسفل الساعة على خلفية القفل دون تغييرها"
+                description = "خدمة خفية لتحديث الآية أو الذكر فوق شاشة القفل دون إظهار إشعار"
                 setSound(null, null)
                 enableVibration(false)
                 setShowBadge(false)
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                lockscreenVisibility = Notification.VISIBILITY_SECRET
             }
         )
 
