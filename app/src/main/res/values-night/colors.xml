@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="lock_text_primary">#FBF8F1</color>
+    <color name="lock_text_secondary">#D4E2DB</color>
+</resources>

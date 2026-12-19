@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { BookOpen, Eye, FileAudio, RotateCcw, Upload } from 'lucide-react';
-import { APP_IDENTITY, CALCULATION_METHODS, DHIKR_NOTIFICATION_AUDIO_FILE } from '../data/islamicContent';
-import { AUDIO_CATEGORY_INFO, isolatedAudioEngine } from '../utils/audioManager';
+import { BookOpen, Eye, RotateCcw } from 'lucide-react';
+import { APP_IDENTITY, CALCULATION_METHODS } from '../data/islamicContent';
+import { AUDIO_CATEGORY_INFO } from '../utils/audioManager';
 import { getLocalDateIso } from '../utils/prayerTimes';
 import {
   AudioCategory,
@@ -16,7 +16,6 @@ interface SettingsViewProps {
   stats: DailyStat[];
   recentAudio?: Array<{ key: string; category: AudioCategory; title: string; fileName: string; playedAt: number }>;
   onUpdateSettings: (patch: Partial<NoorAppSettings>) => void;
-  onAttachAudioFile: (category: AudioCategory, fileName: string, file: File) => void;
   onResetAll: () => void;
   onOpenHadith: () => void;
   onOpenCreatorSupport: () => void;
@@ -44,7 +43,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   stats,
   recentAudio = [],
   onUpdateSettings,
-  onAttachAudioFile,
   onResetAll,
   onOpenHadith,
   onOpenCreatorSupport,
@@ -112,7 +110,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div>
             <h2 className="text-lg font-bold">آيات وأذكار شاشة القفل</h2>
             <p className="mt-1 text-xs text-[#556960] dark:text-[#A9BEB4]">
-              بطاقة زمردية مذهبة تتغير تلقائياً في كل مرة تقفل فيها الشاشة وتفتحها (على تطبيق أندرويد).
+              نص هادئ (آية أو ذكر) يظهر أسفل الساعة على خلفيتك الأساسية دون تغييرها، ويتغير تلقائياً مع كل قفل وفتح (على تطبيق أندرويد).
             </p>
           </div>
           <button
@@ -165,7 +163,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#135E46] dark:bg-[#34B288] dark:text-[#06231A]"
           >
             <Eye className="h-4 w-4" />
-            <span>معاينة بطاقة شاشة القفل الآن</span>
+            <span>معاينة النص على شاشة القفل</span>
           </button>
         )}
       </section>
@@ -331,75 +329,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </select>
             </div>
           ))}
-        </div>
-      </section>
-
-      {/* Isolated 4-Category Audio Engine Inspector & Local MP3 Tester */}
-      <section className="noor-card p-6">
-        <div className="flex items-center gap-2">
-          <FileAudio className="h-5 w-5 text-[#135E46] dark:text-[#34B288]" />
-          <h2 className="text-lg font-bold">مكتبات الصوتيات الأربع المعزولة (MP3)</h2>
-        </div>
-        <p className="mt-1 text-sm text-[#556960] dark:text-[#A9BEB4]">
-          كل فئة منفصلة تماماً ولا يتم استبدال صوت بأخرى. يمكنك إرفاق ملفات MP3 من جهازك لتجربة التشغيل الفوري.
-        </p>
-
-        <div className="mt-5 grid gap-4 md:grid-cols-2">
-          {(Object.keys(AUDIO_CATEGORY_INFO) as AudioCategory[]).map((cat) => {
-            const info = AUDIO_CATEGORY_INFO[cat];
-            const attached = isolatedAudioEngine.listAttachedFiles(cat);
-            return (
-              <div
-                key={cat}
-                className="rounded-xl border border-[#EFE9DA] p-4 dark:border-[#1D382E]"
-              >
-                <p className="font-bold">{info.titleAr}</p>
-                <p className="mt-1 text-xs text-[#556960] dark:text-[#A9BEB4]">
-                  {info.descriptionAr}
-                </p>
-                <p className="mt-2 font-mono text-[11px] text-[#135E46] dark:text-[#34B288]" dir="ltr">
-                  {info.androidFolder}
-                </p>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs text-[#556960] dark:text-[#A9BEB4]">
-                    {attached.length > 0
-                      ? `مرفق حالياً: ${attached.join('، ')}`
-                      : 'لا توجد ملفات مرفقة بعد'}
-                  </span>
-                  <div className="flex flex-wrap gap-2">
-                    {cat === 'adhkar' && (
-                      <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#0B3D2E] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#135E46] dark:bg-[#34B288] dark:text-[#06231A]">
-                        <Upload className="h-3.5 w-3.5" />
-                        <span>صوت تنبيه الأذكار التلقائي</span>
-                        <input
-                          type="file"
-                          accept="audio/mpeg,audio/mp3,audio/*"
-                          className="hidden"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) onAttachAudioFile('adhkar', DHIKR_NOTIFICATION_AUDIO_FILE, file);
-                          }}
-                        />
-                      </label>
-                    )}
-                    <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#D8CEB8] px-3 py-1.5 text-xs font-medium hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]">
-                      <Upload className="h-3.5 w-3.5" />
-                      <span>تجربة ملف MP3</span>
-                      <input
-                        type="file"
-                        accept="audio/mpeg,audio/mp3,audio/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) onAttachAudioFile(cat, file.name, file);
-                        }}
-                      />
-                    </label>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
         </div>
       </section>
 

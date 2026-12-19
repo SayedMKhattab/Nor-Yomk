@@ -124,6 +124,12 @@
             android:enabled="true"
             android:exported="false" />
 
+        <!-- Independent Morning & Evening Adhkar Auto-Playback Receiver -->
+        <receiver
+            android:name=".domain.scheduler.MorningEveningAdhkarReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
         <!-- Device Reboot, Time Change, Timezone Change, Exact Alarm Grant & App Update Rescheduler -->
         <receiver
             android:name=".domain.scheduler.BootCompletedReceiver"

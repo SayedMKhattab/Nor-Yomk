@@ -1,5 +1,6 @@
 package com.nooryawmak.ui.screens
 
+import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,13 +22,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -61,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nooryawmak.data.model.AudioAvailability
 import com.nooryawmak.data.model.AudioCategory
+import com.nooryawmak.data.seed.MorningEveningAdhkarCatalog
+import com.nooryawmak.data.seed.MorningEveningKey
 import com.nooryawmak.data.seed.PostPrayerAdhkarCatalog
 import com.nooryawmak.data.seed.PostPrayerKey
 import com.nooryawmak.domain.dhikr.DhikrReminderSelector
@@ -70,6 +76,7 @@ import com.nooryawmak.ui.theme.NoorSurfaceCard
 import com.nooryawmak.ui.theme.QuranicFontFamily
 import com.nooryawmak.ui.theme.SoftGold
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
@@ -86,15 +93,50 @@ fun DhikrScreen(
     val adhkar by viewModel.adhkar.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val missionsState by viewModel.missionsState.collectAsStateWithLifecycle()
+    val audioState by viewModel.audioState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
-    var sectionMode by remember { mutableStateOf("tasbih") } // "tasbih" or "post_prayer"
+    var sectionMode by remember { mutableStateOf("tasbih") } // "tasbih", "morning", "evening", "post_prayer"
     var activePostPrayer by remember { mutableStateOf(PostPrayerKey.FAJR) }
 
+    val todayKey = remember { LocalDate.now().toString() }
+    val mePrefs = remember { context.getSharedPreferences("noor_morning_evening_prefs", Context.MODE_PRIVATE) }
+    var meCounts by remember(todayKey) {
+        val savedDate = mePrefs.getString("date_iso", "")
+        val initial = if (savedDate == todayKey) {
+            mePrefs.all.mapNotNull { (k, v) ->
+                if (k.startsWith("c:") && v is Int) k.removePrefix("c:") to v else null
+            }.toMap()
+        } else {
+            mePrefs.edit().clear().putString("date_iso", todayKey).apply()
+            emptyMap()
+        }
+        mutableStateOf(initial)
+    }
+
+    fun incrementMeItem(key: MorningEveningKey, itemId: String, target: Int) {
+        val mapKey = "${key.id}:$itemId"
+        val curr = meCounts[mapKey] ?: 0
+        if (curr >= target) return
+        val nextVal = curr + 1
+        val nextMap = meCounts.toMutableMap().apply { put(mapKey, nextVal) }
+        meCounts = nextMap
+        mePrefs.edit().putString("date_iso", todayKey).putInt("c:$mapKey", nextVal).apply()
+    }
+
+    fun resetMeSection(key: MorningEveningKey) {
+        val prefix = "${key.id}:"
+        val nextMap = meCounts.filterKeys { !it.startsWith(prefix) }
+        val editor = mePrefs.edit().putString("date_iso", todayKey)
+        meCounts.keys.filter { it.startsWith(prefix) }.forEach { editor.remove("c:$it") }
+        editor.apply()
+        meCounts = nextMap
+    }
+
     LaunchedEffect(requestKey, requestedSectionMode, requestedPostPrayer) {
-        if (requestedSectionMode == "post_prayer" || requestedSectionMode == "tasbih") {
-            sectionMode = requestedSectionMode
+        if (requestedSectionMode in listOf("post_prayer", "tasbih", "morning", "evening")) {
+            sectionMode = requestedSectionMode!!
         }
         if (requestedPostPrayer != null) {
             activePostPrayer = requestedPostPrayer
@@ -122,28 +164,235 @@ fun DhikrScreen(
             )
         }
 
-        // Mode Switcher: Daily Tasbih vs Post-Prayer Adhkar
+        // Mode Switcher: Daily Tasbih, Morning, Evening, Post-Prayer Adhkar
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
                     selected = sectionMode == "tasbih",
                     onClick = { sectionMode = "tasbih" },
-                    label = { Text("الأذكار والتسبيح") },
-                    modifier = Modifier.weight(1f)
+                    label = { Text("الأذكار والتسبيح", maxLines = 1, softWrap = false) }
+                )
+                FilterChip(
+                    selected = sectionMode == "morning",
+                    onClick = { sectionMode = "morning" },
+                    label = { Text("أذكار الصباح", maxLines = 1, softWrap = false) }
+                )
+                FilterChip(
+                    selected = sectionMode == "evening",
+                    onClick = { sectionMode = "evening" },
+                    label = { Text("أذكار المساء", maxLines = 1, softWrap = false) }
                 )
                 FilterChip(
                     selected = sectionMode == "post_prayer",
                     onClick = { sectionMode = "post_prayer" },
-                    label = { Text("أذكار بعد الصلاة") },
-                    modifier = Modifier.weight(1f)
+                    label = { Text("أذكار بعد الصلاة", maxLines = 1, softWrap = false) }
                 )
             }
         }
 
-        if (sectionMode == "post_prayer") {
+        if (sectionMode == "morning" || sectionMode == "evening") {
+            val meKey = if (sectionMode == "morning") MorningEveningKey.MORNING else MorningEveningKey.EVENING
+            val meItems = MorningEveningAdhkarCatalog.itemsFor(meKey)
+            val completedCount = meItems.count { item ->
+                (meCounts["${meKey.id}:${item.id}"] ?: 0) >= item.targetCount
+            }
+            val isThisAudioPlaying = audioState.isPlaying &&
+                audioState.activeCategory == AudioCategory.DHIKR &&
+                audioState.activeFileName == meKey.audioFileName
+
+            item {
+                MorningEveningAutoScheduleCard(
+                    viewModel = viewModel,
+                    settings = settings,
+                    isMorningPlaying = audioState.isPlaying && audioState.activeFileName == MorningEveningAdhkarCatalog.MORNING_AUDIO_FILE,
+                    isEveningPlaying = audioState.isPlaying && audioState.activeFileName == MorningEveningAdhkarCatalog.EVENING_AUDIO_FILE
+                )
+            }
+
+            item {
+                NoorSurfaceCard(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                    contentPadding = 14.dp
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = meKey.labelAr,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = meKey.subtitleAr,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "المنجز اليوم: $completedCount من ${meItems.size} ذكر",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (isThisAudioPlaying) {
+                                Button(
+                                    onClick = { viewModel.stopAllAudio() },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("إيقاف التسجيل", maxLines = 1, softWrap = false)
+                                }
+                            } else {
+                                Button(
+                                    onClick = { viewModel.playMorningEveningAudio(meKey) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("استماع للتسجيل الكامل", maxLines = 1, softWrap = false)
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { resetMeSection(meKey) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "تصفير", modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("تصفير", maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                }
+            }
+
+            items(meItems, key = { "${meKey.id}:${it.id}" }) { item ->
+                val count = meCounts["${meKey.id}:${item.id}"] ?: 0
+                val done = count >= item.targetCount
+                val progress = (count.toFloat() / item.targetCount.coerceAtLeast(1)).coerceIn(0f, 1f)
+
+                NoorSurfaceCard(
+                    borderColor = if (done) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    else MaterialTheme.colorScheme.outline
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = item.titleAr,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (done) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.secondaryContainer
+                                ) {
+                                    Text(
+                                        text = if (done) "تم ✓" else "$count / ${item.targetCount}",
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, "${item.text}\n— ${item.source}\nتطبيق نور يومك")
+                                    }
+                                    context.startActivity(Intent.createChooser(send, "مشاركة الذكر"))
+                                }) {
+                                    Icon(Icons.Rounded.Share, contentDescription = "مشاركة")
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = item.text,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontFamily = QuranicFontFamily
+                        )
+                        Text(
+                            text = item.source,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        item.virtueAr?.let { note ->
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SoftGold
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(40.dp)) {
+                                CircularProgressIndicator(
+                                    progress = { progress },
+                                    strokeWidth = 3.5.dp,
+                                    modifier = Modifier.size(38.dp)
+                                )
+                                Text(
+                                    text = "${(progress * 100).roundToInt()}%",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                            Text(
+                                text = if (done) "أتممت الذكر بحمد الله"
+                                else "المتبقي: ${item.targetCount - count} من ${item.targetCount}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+
+                        Button(
+                            enabled = !done,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                incrementMeItem(meKey, item.id, item.targetCount)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                if (done) Icons.Rounded.CheckCircle else Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (done) "اكتمل ✓"
+                                else if (item.targetCount == 1) "تم القراءة (✓)"
+                                else "تسبيح ($count/${item.targetCount})",
+                                maxLines = 1,
+                                softWrap = false,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        } else if (sectionMode == "post_prayer") {
             val itemsForPrayer = PostPrayerAdhkarCatalog.itemsFor(activePostPrayer)
             val completedItemsCount = itemsForPrayer.count { item ->
                 val key = PostPrayerAdhkarCatalog.progressKey(activePostPrayer, item.id)
@@ -391,6 +640,16 @@ fun DhikrScreen(
                         }
                     }
                 }
+            }
+
+            // Morning & Evening Adhkar Auto-Playback Schedule Card
+            item {
+                MorningEveningAutoScheduleCard(
+                    viewModel = viewModel,
+                    settings = settings,
+                    isMorningPlaying = audioState.isPlaying && audioState.activeFileName == MorningEveningAdhkarCatalog.MORNING_AUDIO_FILE,
+                    isEveningPlaying = audioState.isPlaying && audioState.activeFileName == MorningEveningAdhkarCatalog.EVENING_AUDIO_FILE
+                )
             }
 
             // Auto Random Dhikr Reminder Settings (Interval + Active Hours / Sleep Window)
@@ -786,5 +1045,235 @@ fun DhikrScreen(
             }
         }
         item { Spacer(modifier = Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun MorningEveningAutoScheduleCard(
+    viewModel: NoorViewModel,
+    settings: com.nooryawmak.data.local.prefs.AppSettings,
+    isMorningPlaying: Boolean,
+    isEveningPlaying: Boolean
+) {
+    val minuteSteps = listOf(0, 15, 30, 45)
+    var showMorningHourMenu by remember { mutableStateOf(false) }
+    var showEveningHourMenu by remember { mutableStateOf(false) }
+
+    val morningLabel = DhikrReminderSelector.formatTimeArabic12h(
+        settings.morningAdhkarHour,
+        settings.morningAdhkarMinute
+    )
+    val eveningLabel = DhikrReminderSelector.formatTimeArabic12h(
+        settings.eveningAdhkarHour,
+        settings.eveningAdhkarMinute
+    )
+
+    NoorSurfaceCard(
+        borderColor = SoftGold.copy(alpha = 0.45f)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "التشغيل التلقائي لأذكار الصباح والمساء",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "يشتغل التسجيل الصوتي الكامل تلقائياً يومياً (6:00 ص و 6:00 م افتراضياً)، ويمكنك تعطيله أو تعديل وقته.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Morning Row
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.LightMode, contentDescription = null, tint = SoftGold, modifier = Modifier.size(18.dp))
+                        Column {
+                            Text("أذكار الصباح", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = if (settings.morningAdhkarEnabled) "تعمل الساعة $morningLabel" else "التشغيل التلقائي متوقف",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = settings.morningAdhkarEnabled,
+                        onCheckedChange = { enabled ->
+                            viewModel.updateMorningAdhkarSchedule(
+                                enabled = enabled,
+                                hour = settings.morningAdhkarHour,
+                                minute = settings.morningAdhkarMinute
+                            )
+                        }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { showMorningHourMenu = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(morningLabel, maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold)
+                        }
+                        DropdownMenu(expanded = showMorningHourMenu, onDismissRequest = { showMorningHourMenu = false }) {
+                            (0..23).forEach { h ->
+                                DropdownMenuItem(
+                                    text = { Text(DhikrReminderSelector.formatTimeArabic12h(h, settings.morningAdhkarMinute)) },
+                                    onClick = {
+                                        showMorningHourMenu = false
+                                        viewModel.updateMorningAdhkarSchedule(
+                                            enabled = settings.morningAdhkarEnabled,
+                                            hour = h,
+                                            minute = settings.morningAdhkarMinute
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    if (isMorningPlaying) {
+                        Button(onClick = { viewModel.stopAllAudio() }) {
+                            Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("إيقاف", maxLines = 1, softWrap = false)
+                        }
+                    } else {
+                        OutlinedButton(onClick = { viewModel.playMorningEveningAudio(MorningEveningKey.MORNING) }) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("تشغيل الآن", maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    minuteSteps.forEach { m ->
+                        FilterChip(
+                            selected = settings.morningAdhkarMinute == m,
+                            onClick = {
+                                viewModel.updateMorningAdhkarSchedule(
+                                    enabled = settings.morningAdhkarEnabled,
+                                    hour = settings.morningAdhkarHour,
+                                    minute = m
+                                )
+                            },
+                            label = { Text(":%02d".format(m), style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            // Evening Row
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.DarkMode, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Column {
+                            Text("أذكار المساء", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = if (settings.eveningAdhkarEnabled) "تعمل الساعة $eveningLabel" else "التشغيل التلقائي متوقف",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = settings.eveningAdhkarEnabled,
+                        onCheckedChange = { enabled ->
+                            viewModel.updateEveningAdhkarSchedule(
+                                enabled = enabled,
+                                hour = settings.eveningAdhkarHour,
+                                minute = settings.eveningAdhkarMinute
+                            )
+                        }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { showEveningHourMenu = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(eveningLabel, maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold)
+                        }
+                        DropdownMenu(expanded = showEveningHourMenu, onDismissRequest = { showEveningHourMenu = false }) {
+                            (0..23).forEach { h ->
+                                DropdownMenuItem(
+                                    text = { Text(DhikrReminderSelector.formatTimeArabic12h(h, settings.eveningAdhkarMinute)) },
+                                    onClick = {
+                                        showEveningHourMenu = false
+                                        viewModel.updateEveningAdhkarSchedule(
+                                            enabled = settings.eveningAdhkarEnabled,
+                                            hour = h,
+                                            minute = settings.eveningAdhkarMinute
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    if (isEveningPlaying) {
+                        Button(onClick = { viewModel.stopAllAudio() }) {
+                            Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("إيقاف", maxLines = 1, softWrap = false)
+                        }
+                    } else {
+                        OutlinedButton(onClick = { viewModel.playMorningEveningAudio(MorningEveningKey.EVENING) }) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("تشغيل الآن", maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    minuteSteps.forEach { m ->
+                        FilterChip(
+                            selected = settings.eveningAdhkarMinute == m,
+                            onClick = {
+                                viewModel.updateEveningAdhkarSchedule(
+                                    enabled = settings.eveningAdhkarEnabled,
+                                    hour = settings.eveningAdhkarHour,
+                                    minute = m
+                                )
+                            },
+                            label = { Text(":%02d".format(m), style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+            }
+        }
     }
 }

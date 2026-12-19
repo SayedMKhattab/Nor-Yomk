@@ -33,11 +33,14 @@ object NoorSchedulers {
     private const val REQ_QIYAM = 3001
     private const val REQ_QURAN = 4001
     private const val REQ_WEEKLY_CREATOR = 5001
+    private const val REQ_MORNING_ADHKAR = 6001
+    private const val REQ_EVENING_ADHKAR = 6002
 
     const val EXTRA_PRAYER_ID = "extra_prayer_id"
     const val EXTRA_PRAYER_MODE = "extra_prayer_mode"
     const val EXTRA_AUDIO_FILE = "extra_audio_file"
     const val EXTRA_IS_TEST = "extra_is_test"
+    const val EXTRA_ME_TYPE = "extra_me_type"
 
     fun resolveZone(settings: AppSettings): ZoneId {
         return runCatching { ZoneId.of(settings.timeZoneId) }.getOrDefault(ZoneId.systemDefault())
@@ -55,6 +58,7 @@ object NoorSchedulers {
         scheduleQiyam(context, settings, schedule)
         scheduleDailyQuranVerse(context, settings)
         scheduleWeeklyCreatorDua(context, settings)
+        scheduleMorningEveningAdhkar(context, settings)
     }
 
     fun ensureAlarmsHealthy(context: Context) {
@@ -75,6 +79,7 @@ object NoorSchedulers {
                 scheduleNextDhikrReminder(context, settings)
             }
         }
+        scheduleMorningEveningAdhkar(context, settings)
     }
 
     fun getOrCalculateSchedule(
@@ -323,6 +328,65 @@ object NoorSchedulers {
             nextTrigger = nextTrigger.plusWeeks(1)
         }
         setExactAlarmCompat(alarmManager, nextTrigger.toInstant().toEpochMilli(), pi)
+    }
+
+    fun scheduleMorningEveningAdhkar(context: Context, settings: AppSettings) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val zone = resolveZone(settings)
+        val now = ZonedDateTime.now(zone)
+
+        scheduleSingleDailyAdhkar(
+            context = context,
+            alarmManager = alarmManager,
+            requestCode = REQ_MORNING_ADHKAR,
+            type = "morning",
+            enabled = settings.morningAdhkarEnabled,
+            hour = settings.morningAdhkarHour.coerceIn(0, 23),
+            minute = settings.morningAdhkarMinute.coerceIn(0, 59),
+            now = now,
+            zone = zone
+        )
+        scheduleSingleDailyAdhkar(
+            context = context,
+            alarmManager = alarmManager,
+            requestCode = REQ_EVENING_ADHKAR,
+            type = "evening",
+            enabled = settings.eveningAdhkarEnabled,
+            hour = settings.eveningAdhkarHour.coerceIn(0, 23),
+            minute = settings.eveningAdhkarMinute.coerceIn(0, 59),
+            now = now,
+            zone = zone
+        )
+    }
+
+    private fun scheduleSingleDailyAdhkar(
+        context: Context,
+        alarmManager: AlarmManager,
+        requestCode: Int,
+        type: String,
+        enabled: Boolean,
+        hour: Int,
+        minute: Int,
+        now: ZonedDateTime,
+        zone: ZoneId
+    ) {
+        val intent = Intent(context, MorningEveningAdhkarReceiver::class.java).apply {
+            putExtra(EXTRA_ME_TYPE, type)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pi)
+        if (!enabled) return
+
+        var target = now.toLocalDate().atTime(hour, minute).atZone(zone)
+        if (!target.isAfter(now)) {
+            target = target.plusDays(1)
+        }
+        setAlarmClockCompat(context, alarmManager, target.toInstant().toEpochMilli(), pi)
     }
 
     private fun setAlarmClockCompat(

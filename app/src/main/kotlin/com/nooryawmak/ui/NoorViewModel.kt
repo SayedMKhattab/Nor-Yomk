@@ -37,6 +37,7 @@ import com.nooryawmak.data.model.PrayerName
 import com.nooryawmak.data.model.PrayerNotificationMode
 import com.nooryawmak.data.model.QuranSurahDto
 import com.nooryawmak.data.repository.IslamicContentRepository
+import com.nooryawmak.data.seed.MorningEveningKey
 import com.nooryawmak.data.seed.PostPrayerAdhkarCatalog
 import com.nooryawmak.data.seed.PostPrayerDhikrItem
 import com.nooryawmak.data.seed.PostPrayerKey
@@ -659,9 +660,9 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
             }
             LockScreenContentService.syncWithSettings(appContext, enabled)
             _statusMessage.value = if (enabled) {
-                "تم تفعيل بطاقة الآيات والأذكار على شاشة القفل — تتغير تلقائياً عند كل قفل وفتح."
+                "تم تفعيل عرض الآيات والأذكار أسفل الساعة على شاشة القفل دون تغيير خلفيتك."
             } else {
-                "تم إيقاف بطاقة شاشة القفل."
+                "تم إيقاف عرض النص على شاشة القفل."
             }
         }
     }
@@ -741,6 +742,50 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
             }
             NoorSchedulers.scheduleWeeklyCreatorDua(appContext, prefs.getSnapshot())
         }
+    }
+
+    fun updateMorningAdhkarSchedule(enabled: Boolean, hour: Int, minute: Int) {
+        viewModelScope.launch {
+            val safeH = hour.coerceIn(0, 23)
+            val safeM = minute.coerceIn(0, 59)
+            prefs.update {
+                it.copy(
+                    morningAdhkarEnabled = enabled,
+                    morningAdhkarHour = safeH,
+                    morningAdhkarMinute = safeM
+                )
+            }
+            NoorSchedulers.scheduleMorningEveningAdhkar(appContext, prefs.getSnapshot())
+            _statusMessage.value = if (enabled) {
+                "سيتم تشغيل أذكار الصباح تلقائياً الساعة ${DhikrReminderSelector.formatTimeArabic12h(safeH, safeM)}."
+            } else {
+                "تم إيقاف التشغيل التلقائي لأذكار الصباح."
+            }
+        }
+    }
+
+    fun updateEveningAdhkarSchedule(enabled: Boolean, hour: Int, minute: Int) {
+        viewModelScope.launch {
+            val safeH = hour.coerceIn(0, 23)
+            val safeM = minute.coerceIn(0, 59)
+            prefs.update {
+                it.copy(
+                    eveningAdhkarEnabled = enabled,
+                    eveningAdhkarHour = safeH,
+                    eveningAdhkarMinute = safeM
+                )
+            }
+            NoorSchedulers.scheduleMorningEveningAdhkar(appContext, prefs.getSnapshot())
+            _statusMessage.value = if (enabled) {
+                "سيتم تشغيل أذكار المساء تلقائياً الساعة ${DhikrReminderSelector.formatTimeArabic12h(safeH, safeM)}."
+            } else {
+                "تم إيقاف التشغيل التلقائي لأذكار المساء."
+            }
+        }
+    }
+
+    fun playMorningEveningAudio(key: MorningEveningKey) {
+        playAudio(AudioCategory.DHIKR, key.audioFileName, key.labelAr)
     }
 
     fun toggleDarkTheme() {

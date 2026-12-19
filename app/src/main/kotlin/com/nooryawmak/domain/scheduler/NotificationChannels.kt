@@ -50,6 +50,7 @@ object NotificationChannels {
     const val CHANNEL_QURAN_SILENT_V2 = "noor_quran_silent_v2"
 
     const val CHANNEL_WEEKLY_CREATOR_ENGINE_V2 = "noor_weekly_creator_engine_v2"
+    const val CHANNEL_MORNING_EVENING_ENGINE_V2 = "noor_morning_evening_engine_v2"
     const val CHANNEL_LOCK_SCREEN_CARD_V1 = "noor_lock_screen_card_v1"
 
     val dhikrCustomChannels: List<DhikrRawAudioChannel> = listOf(
@@ -265,11 +266,21 @@ object NotificationChannels {
                 setSound(null, null)
             },
             NotificationChannel(
+                CHANNEL_MORNING_EVENING_ENGINE_V2,
+                "أذكار الصباح والمساء",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "التشغيل التلقائي لأذكار الصباح والمساء الصوتية دون تداخل مع نغمة النظام"
+                setSound(null, null)
+                enableVibration(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            },
+            NotificationChannel(
                 CHANNEL_LOCK_SCREEN_CARD_V1,
                 "آية وذكر شاشة القفل",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "بطاقة هادئة تعرض آية قرآنية أو ذكراً يتغير تلقائياً مع قفل وفتح الشاشة"
+                description = "نص هادئ (آية أو ذكر) يظهر أسفل الساعة على خلفية القفل دون تغييرها"
                 setSound(null, null)
                 enableVibration(false)
                 setShowBadge(false)

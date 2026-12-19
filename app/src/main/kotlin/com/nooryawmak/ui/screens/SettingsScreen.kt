@@ -199,7 +199,7 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "تظهر بتصميم زمردي مذهب وتتغير تلقائياً كلما قفلت الشاشة وفتحتها.",
+                                text = "نص هادئ (آية أو ذكر) يظهر أسفل الساعة على خلفيتك الأساسية دون تغييرها، ويتغير تلقائياً مع كل قفل وفتح.",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -243,12 +243,12 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "عرض البطاقة بملء شاشة القفل عند الإضاءة",
+                                text = "عرض النص فوق خلفية القفل مباشرةً عند الإضاءة",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "اختياري: تفتح بطاقة ليلية فاخرة بالساعة والتاريخ فوق شاشة القفل.",
+                                text = "اختياري: يحافظ على خلفيتك الأساسية ويعرض النص فقط أسفل الساعة بدون إطار.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -273,7 +273,7 @@ fun SettingsScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("معاينة بطاقة شاشة القفل الآن")
+                        Text("معاينة النص على شاشة القفل")
                     }
                 }
             }
@@ -356,6 +356,17 @@ fun SettingsScreen(
                         text = "أوقات عمل الأذكار العشوائية حالياً: $dhikrWindowSummary (يمكن تعديلها من شاشة الأذكار).",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
+                    )
+                    val morningSummary = if (settings.morningAdhkarEnabled) {
+                        DhikrReminderSelector.formatTimeArabic12h(settings.morningAdhkarHour, settings.morningAdhkarMinute)
+                    } else "متوقف"
+                    val eveningSummary = if (settings.eveningAdhkarEnabled) {
+                        DhikrReminderSelector.formatTimeArabic12h(settings.eveningAdhkarHour, settings.eveningAdhkarMinute)
+                    } else "متوقف"
+                    Text(
+                        text = "أذكار الصباح والمساء الصوتية: الصباح ($morningSummary) · المساء ($eveningSummary) — قابلة للتعديل من شاشة الأذكار.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (!exactAlarmGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         Button(

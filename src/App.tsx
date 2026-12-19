@@ -73,6 +73,13 @@ import {
 import { DEFAULT_SETTINGS, noorStorage } from './utils/storage';
 import { postPrayerProgressKey } from './data/postPrayerAdhkar';
 import {
+  EVENING_ADHKAR_AUDIO_FILE,
+  MORNING_ADHKAR_AUDIO_FILE,
+  MorningEveningDhikrItem,
+  MorningEveningKey,
+  morningEveningProgressKey,
+} from './data/morningEveningAdhkar';
+import {
   AudioCategory,
   AudioStoreItem,
   CityOption,
@@ -81,6 +88,7 @@ import {
   DuaItem,
   HadithItem,
   MissionsState,
+  MorningEveningProgressState,
   NoorAppSettings,
   NoorTab,
   PageCoverSkinDefinition,
@@ -153,7 +161,11 @@ export default function App() {
   const [postPrayerProgress, setPostPrayerProgress] = useState<PostPrayerProgressState>(() =>
     noorStorage.loadPostPrayerProgress()
   );
-  const [dhikrSectionMode, setDhikrSectionMode] = useState<'general' | 'post_prayer'>('general');
+  const [morningEveningProgress, setMorningEveningProgress] =
+    useState<MorningEveningProgressState>(() => noorStorage.loadMorningEveningProgress());
+  const [dhikrSectionMode, setDhikrSectionMode] = useState<
+    'general' | 'morning' | 'evening' | 'post_prayer'
+  >('general');
   const [selectedPostPrayer, setSelectedPostPrayer] = useState<PostPrayerKey>('fajr');
   const [pendingStoreSection, setPendingStoreSection] = useState<{
     section: StoreSection;
@@ -173,7 +185,6 @@ export default function App() {
   const [hadiths, setHadiths] = useState<HadithItem[]>([]);
   const [didTriggerStartupPerms, setDidTriggerStartupPerms] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [audioVersion, setAudioVersion] = useState(0);
   const [audioState, setAudioState] = useState<CategoryAudioState>({
     category: null,
     fileName: '',
@@ -207,6 +218,12 @@ export default function App() {
         if (prev.dateIso === todayIso) return prev;
         const fresh: PostPrayerProgressState = { dateIso: todayIso, countsByPrayerAndId: {} };
         noorStorage.savePostPrayerProgress(fresh);
+        return fresh;
+      });
+      setMorningEveningProgress((prev) => {
+        if (prev.dateIso === todayIso) return prev;
+        const fresh: MorningEveningProgressState = { dateIso: todayIso, countsByKey: {} };
+        noorStorage.saveMorningEveningProgress(fresh);
         return fresh;
       });
     };
@@ -483,6 +500,79 @@ export default function App() {
     settings.dhikrActiveEndMinute,
     resolveScheduleForDate,
     triggerDhikrReminder,
+  ]);
+
+  // Automatic daily Morning (6:00 AM default) & Evening (6:00 PM default) Adhkar audio playback
+  useEffect(() => {
+    const checkMorningEveningSchedule = () => {
+      const now = new Date();
+      const todayIso = getLocalDateIso(now);
+      const h = now.getHours();
+      const m = now.getMinutes();
+
+      const morningEnabled = settings.morningAdhkarEnabled ?? true;
+      const morningH = settings.morningAdhkarHour ?? 6;
+      const morningM = settings.morningAdhkarMinute ?? 0;
+      if (
+        morningEnabled &&
+        h === morningH &&
+        m === morningM &&
+        settings.lastMorningAdhkarPlayedDate !== todayIso
+      ) {
+        updateSettings({ lastMorningAdhkarPlayedDate: todayIso });
+        showToast('حان موعد أذكار الصباح — يُشغَّل التسجيل الصوتي الكامل.');
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification('أذكار الصباح — نور يومك', {
+            body: 'ابدأ يومك بذكر الله وطمأنينة القلب.',
+          });
+        }
+        isolatedAudioEngine.play(
+          'adhkar',
+          MORNING_ADHKAR_AUDIO_FILE,
+          'أذكار الصباح',
+          (state) => setAudioState(state)
+        );
+        return;
+      }
+
+      const eveningEnabled = settings.eveningAdhkarEnabled ?? true;
+      const eveningH = settings.eveningAdhkarHour ?? 18;
+      const eveningM = settings.eveningAdhkarMinute ?? 0;
+      if (
+        eveningEnabled &&
+        h === eveningH &&
+        m === eveningM &&
+        settings.lastEveningAdhkarPlayedDate !== todayIso
+      ) {
+        updateSettings({ lastEveningAdhkarPlayedDate: todayIso });
+        showToast('حان موعد أذكار المساء — يُشغَّل التسجيل الصوتي الكامل.');
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification('أذكار المساء — نور يومك', {
+            body: 'اختم يومك بحصن المساء وطمأنينة القلب.',
+          });
+        }
+        isolatedAudioEngine.play(
+          'adhkar',
+          EVENING_ADHKAR_AUDIO_FILE,
+          'أذكار المساء',
+          (state) => setAudioState(state)
+        );
+      }
+    };
+
+    const timer = window.setInterval(checkMorningEveningSchedule, 30_000);
+    return () => window.clearInterval(timer);
+  }, [
+    settings.morningAdhkarEnabled,
+    settings.morningAdhkarHour,
+    settings.morningAdhkarMinute,
+    settings.eveningAdhkarEnabled,
+    settings.eveningAdhkarHour,
+    settings.eveningAdhkarMinute,
+    settings.lastMorningAdhkarPlayedDate,
+    settings.lastEveningAdhkarPlayedDate,
+    updateSettings,
+    showToast,
   ]);
 
   const recordDhikrStat = useCallback(() => {
@@ -827,6 +917,12 @@ export default function App() {
     navigateTab('adhkar');
   };
 
+  const handleOpenMorningEveningAdhkar = () => {
+    const hour = new Date().getHours();
+    setDhikrSectionMode(hour >= 4 && hour <= 15 ? 'morning' : 'evening');
+    navigateTab('adhkar');
+  };
+
   const handleOpenSurahFromShortcut = (surahNumber: number) => {
     setPendingSurahRequest({ surahNumber, key: Date.now() });
     navigateTab('quran');
@@ -887,6 +983,53 @@ export default function App() {
       return next;
     });
     showToast('تم تصفير أذكار هذه الصلاة.');
+  };
+
+  const handleIncrementMorningEvening = (
+    key: MorningEveningKey,
+    item: MorningEveningDhikrItem
+  ) => {
+    const todayIso = getLocalDateIso();
+    const progKey = morningEveningProgressKey(key, item.id);
+    const existingBase =
+      morningEveningProgress.dateIso === todayIso ? morningEveningProgress.countsByKey : {};
+    const currentCount = existingBase[progKey] ?? 0;
+    if (currentCount < item.targetCount) {
+      playTasbihTapSound(
+        missionsState.equippedTapSoundId,
+        currentCount + 1 >= item.targetCount
+      );
+    }
+    setMorningEveningProgress((prev) => {
+      const base = prev.dateIso === todayIso ? prev.countsByKey : {};
+      const curr = base[progKey] ?? 0;
+      if (curr >= item.targetCount) return prev;
+      const next: MorningEveningProgressState = {
+        dateIso: todayIso,
+        countsByKey: {
+          ...base,
+          [progKey]: curr + 1,
+        },
+      };
+      noorStorage.saveMorningEveningProgress(next);
+      return next;
+    });
+    recordDhikrStat();
+  };
+
+  const handleResetMorningEvening = (key: MorningEveningKey) => {
+    const todayIso = getLocalDateIso();
+    setMorningEveningProgress((prev) => {
+      const base = prev.dateIso === todayIso ? prev.countsByKey : {};
+      const prefix = `${key}:`;
+      const filtered = Object.fromEntries(
+        Object.entries(base).filter(([k]) => !k.startsWith(prefix))
+      );
+      const next: MorningEveningProgressState = { dateIso: todayIso, countsByKey: filtered };
+      noorStorage.saveMorningEveningProgress(next);
+      return next;
+    });
+    showToast(key === 'morning' ? 'تم تصفير أذكار الصباح.' : 'تم تصفير أذكار المساء.');
   };
 
   const updateSunnahChallenge = useCallback(
@@ -957,7 +1100,6 @@ export default function App() {
     <div
       dir="rtl"
       className="min-h-screen bg-[#FBF8F1] text-[#14241E] transition-colors dark:bg-[#081410] dark:text-[#F3EFE6]"
-      data-audio-version={audioVersion}
     >
       {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
 
@@ -1166,10 +1308,7 @@ export default function App() {
                 onNavigate={navigateTab}
                 onOpenPostPrayer={handleOpenPostPrayer}
                 onOpenSurah={handleOpenSurahFromShortcut}
-                onOpenMorningEveningAdhkar={() => {
-                  setPendingDuaCategory({ category: 'أذكار الصباح والمساء', key: Date.now() });
-                  navigateTab('dua');
-                }}
+                onOpenMorningEveningAdhkar={handleOpenMorningEveningAdhkar}
                 onOpenHadith={() => setShowHadith(true)}
                 onOpenCreatorSupport={() => setShowCreatorSupport(true)}
               />
@@ -1184,10 +1323,22 @@ export default function App() {
                 dhikrSectionMode={dhikrSectionMode}
                 selectedPostPrayer={selectedPostPrayer}
                 postPrayerProgress={postPrayerProgress}
+                morningEveningProgress={morningEveningProgress}
+                audioState={audioState}
                 onChangeSectionMode={setDhikrSectionMode}
                 onSelectPostPrayer={setSelectedPostPrayer}
                 onIncrementPostPrayer={handleIncrementPostPrayer}
                 onResetPostPrayer={handleResetPostPrayer}
+                onIncrementMorningEvening={handleIncrementMorningEvening}
+                onResetMorningEvening={handleResetMorningEvening}
+                onPlayMorningEveningAudio={(key) =>
+                  handlePlayIsolatedAudio(
+                    'adhkar',
+                    key === 'morning' ? MORNING_ADHKAR_AUDIO_FILE : EVENING_ADHKAR_AUDIO_FILE,
+                    key === 'morning' ? 'أذكار الصباح' : 'أذكار المساء'
+                  )
+                }
+                onStopAudio={() => isolatedAudioEngine.stop(setAudioState)}
                 onPlayPostPrayerAudio={(fileName, title) =>
                   handlePlayIsolatedAudio('adhkar', fileName, title)
                 }
@@ -1261,10 +1412,7 @@ export default function App() {
                 onToggleSunnahMorningEvening={handleToggleSunnahMorningEvening}
                 onToggleSunnahPostPrayer={handleToggleSunnahPostPrayer}
                 onToggleSunnahFasting={handleToggleSunnahFasting}
-                onOpenMorningEveningAdhkar={() => {
-                  setPendingDuaCategory({ category: 'أذكار الصباح والمساء', key: Date.now() });
-                  navigateTab('dua');
-                }}
+                onOpenMorningEveningAdhkar={handleOpenMorningEveningAdhkar}
                 onOpenPostPrayerAdhkar={handleOpenPostPrayer}
                 onIncrementMission={handleIncrementMission}
                 onCompleteQuranMission={() => advanceLinkedMission('mission_quran_daily')}
@@ -1403,11 +1551,6 @@ export default function App() {
                 stats={stats}
                 recentAudio={recentAudio}
                 onUpdateSettings={updateSettings}
-                onAttachAudioFile={(cat, fileName, file) => {
-                  isolatedAudioEngine.attachUserFile(cat, fileName, file);
-                  setAudioVersion((v) => v + 1);
-                  showToast(`تم إرفاق الملف ${fileName} في فئة ${cat} للتجربة.`);
-                }}
                 onResetAll={() => {
                   noorStorage.resetAll();
                   setSettings(DEFAULT_SETTINGS);
@@ -1419,6 +1562,7 @@ export default function App() {
                   setStats([]);
                   setMissionsState(noorStorage.loadMissions());
                   setPostPrayerProgress(noorStorage.loadPostPrayerProgress());
+                  setMorningEveningProgress(noorStorage.loadMorningEveningProgress());
                   showToast('تمت استعادة الإعدادات الافتراضية.');
                 }}
                 onOpenHadith={() => {

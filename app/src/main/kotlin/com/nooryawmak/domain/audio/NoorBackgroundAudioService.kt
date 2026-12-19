@@ -101,7 +101,9 @@ class NoorBackgroundAudioService : Service() {
             return START_NOT_STICKY
         }
 
-        val maxDurationMs = if (category == AudioCategory.ADHAN) 5 * 60_000L else 90_000L
+        val defaultDurationMs = if (category == AudioCategory.ADHAN) 5 * 60_000L else 90_000L
+        val extraWakeLockMs = intent.getLongExtra(EXTRA_WAKELOCK_MS, 0L)
+        val maxDurationMs = if (extraWakeLockMs > 0L) extraWakeLockMs else defaultDurationMs
         acquireWakeLock(maxDurationMs)
         requestAudioFocus(useAlarmUsage)
         startExoPlayback(
@@ -329,6 +331,7 @@ class NoorBackgroundAudioService : Service() {
         const val EXTRA_NOTIFICATION_ID = "bg_extra_notif_id"
         const val EXTRA_USE_ALARM_USAGE = "bg_extra_use_alarm"
         const val EXTRA_STOP_LABEL = "bg_extra_stop_label"
+        const val EXTRA_WAKELOCK_MS = "bg_extra_wakelock_ms"
 
         fun startPlayback(
             context: Context,
@@ -339,7 +342,8 @@ class NoorBackgroundAudioService : Service() {
             channelId: String,
             notificationId: Int,
             useAlarmUsage: Boolean = category == AudioCategory.ADHAN,
-            stopLabel: String = if (category == AudioCategory.ADHAN) "إيقاف الأذان" else "إيقاف الصوت"
+            stopLabel: String = if (category == AudioCategory.ADHAN) "إيقاف الأذان" else "إيقاف الصوت",
+            wakeLockMs: Long = 0L
         ): Boolean {
             val intent = Intent(context, NoorBackgroundAudioService::class.java).apply {
                 action = ACTION_PLAY
@@ -351,6 +355,9 @@ class NoorBackgroundAudioService : Service() {
                 putExtra(EXTRA_NOTIFICATION_ID, notificationId)
                 putExtra(EXTRA_USE_ALARM_USAGE, useAlarmUsage)
                 putExtra(EXTRA_STOP_LABEL, stopLabel)
+                if (wakeLockMs > 0L) {
+                    putExtra(EXTRA_WAKELOCK_MS, wakeLockMs)
+                }
             }
             return runCatching {
                 ContextCompat.startForegroundService(context, intent)

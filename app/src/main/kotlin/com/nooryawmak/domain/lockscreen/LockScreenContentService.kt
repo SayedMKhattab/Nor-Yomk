@@ -171,7 +171,6 @@ class LockScreenContentService : Service() {
         )
 
         val remoteViews = RemoteViews(packageName, R.layout.lock_screen_card_notification).apply {
-            setTextViewText(R.id.lock_card_badge, "نور يومك · ${item.type.badgeAr}")
             setTextViewText(R.id.lock_card_text, item.text)
             setTextViewText(R.id.lock_card_source, item.sourceAr)
             setOnClickPendingIntent(R.id.lock_card_refresh, nextPi)
@@ -180,7 +179,7 @@ class LockScreenContentService : Service() {
 
         return NotificationCompat.Builder(this, NotificationChannels.CHANNEL_LOCK_SCREEN_CARD_V1)
             .setSmallIcon(R.drawable.ic_crescent_logo)
-            .setContentTitle("نور يومك · ${item.type.badgeAr}")
+            .setContentTitle(item.sourceAr)
             .setContentText(item.text)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setCustomContentView(remoteViews)
@@ -193,7 +192,6 @@ class LockScreenContentService : Service() {
             .setSilent(true)
             .setContentIntent(openCardPi)
             .addAction(0, "تغيير ↻", nextPi)
-            .addAction(0, "عرض البطاقة", openCardPi)
             .build()
     }
 

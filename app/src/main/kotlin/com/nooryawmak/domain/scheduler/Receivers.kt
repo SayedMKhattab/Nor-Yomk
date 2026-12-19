@@ -18,6 +18,7 @@ import com.nooryawmak.data.model.IslamicConstants
 import com.nooryawmak.data.model.NotificationSoundMode
 import com.nooryawmak.data.model.PrayerName
 import com.nooryawmak.data.model.PrayerNotificationMode
+import com.nooryawmak.data.seed.MorningEveningAdhkarCatalog
 import com.nooryawmak.domain.audio.NoorAudioEngine
 import com.nooryawmak.domain.audio.NoorBackgroundAudioService
 import com.nooryawmak.domain.dhikr.DhikrReminderSelector
@@ -510,6 +511,76 @@ class WeeklyCreatorDuaReceiver : BroadcastReceiver() {
             }
 
             NoorSchedulers.scheduleWeeklyCreatorDua(appContext, settings)
+        }
+    }
+}
+
+class MorningEveningAdhkarReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val appContext = context.applicationContext
+        val meType = intent.getStringExtra(NoorSchedulers.EXTRA_ME_TYPE) ?: "morning"
+        val isMorning = meType != "evening"
+
+        runReceiverWithWakeLock(this, appContext, "MorningEveningReceiver") {
+            NotificationChannels.createAll(appContext)
+            val prefs = SettingsDataStore(appContext)
+            val settings = prefs.getSnapshot()
+            val enabled = if (isMorning) settings.morningAdhkarEnabled else settings.eveningAdhkarEnabled
+            if (!enabled) {
+                NoorSchedulers.scheduleMorningEveningAdhkar(appContext, settings)
+                return@runReceiverWithWakeLock
+            }
+
+            val notifId = if (isMorning) 6001 else 6002
+            val title = if (isMorning) "أذكار الصباح" else "أذكار المساء"
+            val body = if (isMorning) {
+                "ابدأ يومك بذكر الله وطمأنينة القلب — يُشغَّل الآن تسجيل أذكار الصباح الكامل"
+            } else {
+                "اختم يومك بحصن المساء — يُشغَّل الآن تسجيل أذكار المساء الكامل"
+            }
+            val fileName = if (isMorning) {
+                MorningEveningAdhkarCatalog.MORNING_AUDIO_FILE
+            } else {
+                MorningEveningAdhkarCatalog.EVENING_AUDIO_FILE
+            }
+
+            val engine = NoorAudioEngine.getInstance(appContext)
+            var startedInService = false
+            if (engine.checkAvailability(AudioCategory.DHIKR, fileName) != AudioAvailability.MISSING) {
+                startedInService = NoorBackgroundAudioService.startPlayback(
+                    context = appContext,
+                    category = AudioCategory.DHIKR,
+                    fileName = fileName,
+                    title = title,
+                    body = body,
+                    channelId = NotificationChannels.CHANNEL_MORNING_EVENING_ENGINE_V2,
+                    notificationId = notifId,
+                    useAlarmUsage = false,
+                    stopLabel = "إيقاف الأذكار",
+                    wakeLockMs = 10 * 60_000L
+                )
+            }
+
+            if (!startedInService) {
+                val notification = NotificationCompat.Builder(
+                    appContext,
+                    NotificationChannels.CHANNEL_MORNING_EVENING_ENGINE_V2
+                )
+                    .setSmallIcon(R.drawable.ic_crescent_logo)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setAutoCancel(true)
+                    .setContentIntent(buildContentIntent(appContext))
+                    .build()
+
+                val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.notify(notifId, notification)
+            }
+
+            NoorSchedulers.scheduleMorningEveningAdhkar(appContext, settings)
         }
     }
 }

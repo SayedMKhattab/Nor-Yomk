@@ -9,6 +9,7 @@ import {
   DhikrItem,
   DuaItem,
   MissionsState,
+  MorningEveningProgressState,
   NoorAppSettings,
   PrayerDaySchedule,
   PrayerId,
@@ -41,6 +42,7 @@ const KEYS = {
   POST_PRAYER: 'noor_post_prayer_v1',
   SUNNAH_CHALLENGE: 'noor_sunnah_challenge_v1',
   TASBIH: 'noor_tasbih_v1',
+  MORNING_EVENING: 'noor_morning_evening_v1',
 };
 
 export const DEFAULT_SETTINGS: NoorAppSettings = {
@@ -87,6 +89,14 @@ export const DEFAULT_SETTINGS: NoorAppSettings = {
   duaSoundMode: 'audio',
   lockScreenCardEnabled: true,
   lockScreenContentMode: 'both',
+  morningAdhkarEnabled: true,
+  morningAdhkarHour: 6,
+  morningAdhkarMinute: 0,
+  eveningAdhkarEnabled: true,
+  eveningAdhkarHour: 18,
+  eveningAdhkarMinute: 0,
+  lastMorningAdhkarPlayedDate: '',
+  lastEveningAdhkarPlayedDate: '',
 };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -235,6 +245,17 @@ export const noorStorage = {
     return { dateIso: todayIso, countsByPrayerAndId: {} };
   },
   savePostPrayerProgress: (state: PostPrayerProgressState) => writeJson(KEYS.POST_PRAYER, state),
+
+  loadMorningEveningProgress: (): MorningEveningProgressState => {
+    const todayIso = getLocalDateIso();
+    const raw = readJson<Partial<MorningEveningProgressState>>(KEYS.MORNING_EVENING, {});
+    if (raw.dateIso === todayIso && raw.countsByKey) {
+      return { dateIso: todayIso, countsByKey: raw.countsByKey };
+    }
+    return { dateIso: todayIso, countsByKey: {} };
+  },
+  saveMorningEveningProgress: (state: MorningEveningProgressState) =>
+    writeJson(KEYS.MORNING_EVENING, state),
 
   loadSunnahChallenge: (targetDateIso: string): SunnahChallengeState => {
     const raw = readJson<Partial<SunnahChallengeState>>(KEYS.SUNNAH_CHALLENGE, {});

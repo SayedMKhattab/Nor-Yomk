@@ -152,7 +152,11 @@ class NoorAudioEngine(private val context: Context) {
                 activeTitle = title,
                 activeFileName = fileName,
                 isPlaying = false,
-                missingFileErrorAr = "ملف الصوت غير مرفق بعد في مجلد ${category.displayNameAr}: $fileName"
+                missingFileErrorAr = if (category == AudioCategory.QURAN) {
+                    "التلاوة الصوتية للقرآن الكريم غير متوفرة حالياً، ستُضاف قريباً."
+                } else {
+                    "التسجيل الصوتي غير متوفر حالياً."
+                }
             )
             return false
         }

@@ -330,4 +330,17 @@ export interface NoorAppSettings {
   duaSoundMode: NotificationSoundMode;
   lockScreenCardEnabled?: boolean;
   lockScreenContentMode?: 'both' | 'quran' | 'dhikr';
+  morningAdhkarEnabled?: boolean;
+  morningAdhkarHour?: number;
+  morningAdhkarMinute?: number;
+  eveningAdhkarEnabled?: boolean;
+  eveningAdhkarHour?: number;
+  eveningAdhkarMinute?: number;
+  lastMorningAdhkarPlayedDate?: string;
+  lastEveningAdhkarPlayedDate?: string;
+}
+
+export interface MorningEveningProgressState {
+  dateIso: string;
+  countsByKey: Record<string, number>;
 }

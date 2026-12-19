@@ -60,12 +60,20 @@ export const DuaView: React.FC<DuaViewProps> = ({
       .map((x) => x.item);
   }, [indexedDuas, selectedCategory, query]);
 
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const d of duas) {
+      counts.set(d.category, (counts.get(d.category) ?? 0) + 1);
+    }
+    return counts;
+  }, [duas]);
+
   return (
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold sm:text-3xl">مكتبة الأدعية المصنفة</h1>
         <p className="mt-1 text-sm text-[#556960] dark:text-[#A9BEB4]">
-          21 تصنيفاً من الأدعية المأثورة من القرآن الكريم والسنة النبوية مع ذكر المصدر والتخريج.
+          {duas.length} دعاءً مأثوراً في {DUA_CATEGORIES.length} تصنيفاً من القرآن الكريم والسنة النبوية مع ذكر المصدر والتخريج.
         </p>
       </header>
 
@@ -89,20 +97,23 @@ export const DuaView: React.FC<DuaViewProps> = ({
       </div>
 
       <div className="flex gap-2 overflow-x-auto pb-2">
-        {['الكل', ...DUA_CATEGORIES].map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            onClick={() => setSelectedCategory(cat)}
-            className={`min-h-[40px] shrink-0 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
-              selectedCategory === cat
-                ? 'bg-[#0B3D2E] text-white dark:bg-[#34B288] dark:text-[#06231A]'
-                : 'border border-[#E2DAC7] bg-white text-[#14241E] hover:bg-[#F3EDE0] dark:border-[#234136] dark:bg-[#10231C] dark:text-[#F3EFE6] dark:hover:bg-[#19332A]'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
+        {['الكل', ...DUA_CATEGORIES].map((cat) => {
+          const count = cat === 'الكل' ? duas.length : categoryCounts.get(cat) ?? 0;
+          return (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setSelectedCategory(cat)}
+              className={`min-h-[40px] shrink-0 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
+                selectedCategory === cat
+                  ? 'bg-[#0B3D2E] text-white dark:bg-[#34B288] dark:text-[#06231A]'
+                  : 'border border-[#E2DAC7] bg-white text-[#14241E] hover:bg-[#F3EDE0] dark:border-[#234136] dark:bg-[#10231C] dark:text-[#F3EFE6] dark:hover:bg-[#19332A]'
+              }`}
+            >
+              {cat} ({count})
+            </button>
+          );
+        })}
       </div>
 
       <div className="grid gap-5 md:grid-cols-2">

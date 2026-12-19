@@ -82,6 +82,10 @@ fun DuaScreen(
             .map { it.first }
     }
 
+    val categoryCounts = remember(duas) {
+        duas.groupingBy { it.category }.eachCount()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -90,6 +94,11 @@ fun DuaScreen(
     ) {
         Spacer(modifier = Modifier.height(6.dp))
         Text("مكتبة الأدعية المأثورة", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "${duas.size} دعاءً مأثوراً في ${IslamicContentSeed.duaCategories.size} تصنيفاً من القرآن الكريم والسنة النبوية.",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         OutlinedTextField(
             value = searchQuery,
@@ -112,13 +121,14 @@ fun DuaScreen(
             FilterChip(
                 selected = selectedCategory == "الكل",
                 onClick = { selectedCategory = "الكل" },
-                label = { Text("الكل") }
+                label = { Text("الكل (${duas.size})") }
             )
             IslamicContentSeed.duaCategories.forEach { cat ->
+                val count = categoryCounts[cat] ?: 0
                 FilterChip(
                     selected = selectedCategory == cat,
                     onClick = { selectedCategory = cat },
-                    label = { Text(cat) }
+                    label = { Text("$cat ($count)") }
                 )
             }
         }

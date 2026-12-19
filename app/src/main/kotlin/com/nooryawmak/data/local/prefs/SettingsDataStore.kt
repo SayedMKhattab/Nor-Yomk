@@ -64,7 +64,13 @@ data class AppSettings(
     val lockScreenCardEnabled: Boolean = true,
     val lockScreenFullScreenEnabled: Boolean = false,
     val lockScreenContentMode: String = "both", // "both", "quran", "dhikr"
-    val lastLockScreenItemId: String = ""
+    val lastLockScreenItemId: String = "",
+    val morningAdhkarEnabled: Boolean = true,
+    val morningAdhkarHour: Int = 6,
+    val morningAdhkarMinute: Int = 0,
+    val eveningAdhkarEnabled: Boolean = true,
+    val eveningAdhkarHour: Int = 18,
+    val eveningAdhkarMinute: Int = 0
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -118,6 +124,13 @@ class SettingsDataStore(private val context: Context) {
         val LOCK_SCREEN_FULLSCREEN = booleanPreferencesKey("lock_screen_fullscreen")
         val LOCK_SCREEN_MODE = stringPreferencesKey("lock_screen_mode")
         val LOCK_SCREEN_LAST_ID = stringPreferencesKey("lock_screen_last_id")
+
+        val MORNING_ADHKAR_ENABLED = booleanPreferencesKey("morning_adhkar_enabled")
+        val MORNING_ADHKAR_HOUR = intPreferencesKey("morning_adhkar_hour")
+        val MORNING_ADHKAR_MINUTE = intPreferencesKey("morning_adhkar_minute")
+        val EVENING_ADHKAR_ENABLED = booleanPreferencesKey("evening_adhkar_enabled")
+        val EVENING_ADHKAR_HOUR = intPreferencesKey("evening_adhkar_hour")
+        val EVENING_ADHKAR_MINUTE = intPreferencesKey("evening_adhkar_minute")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -166,7 +179,13 @@ class SettingsDataStore(private val context: Context) {
             lockScreenCardEnabled = prefs[Keys.LOCK_SCREEN_ENABLED] ?: true,
             lockScreenFullScreenEnabled = prefs[Keys.LOCK_SCREEN_FULLSCREEN] ?: false,
             lockScreenContentMode = parseLockMode(prefs[Keys.LOCK_SCREEN_MODE]),
-            lastLockScreenItemId = prefs[Keys.LOCK_SCREEN_LAST_ID] ?: ""
+            lastLockScreenItemId = prefs[Keys.LOCK_SCREEN_LAST_ID] ?: "",
+            morningAdhkarEnabled = prefs[Keys.MORNING_ADHKAR_ENABLED] ?: true,
+            morningAdhkarHour = (prefs[Keys.MORNING_ADHKAR_HOUR] ?: 6).coerceIn(0, 23),
+            morningAdhkarMinute = (prefs[Keys.MORNING_ADHKAR_MINUTE] ?: 0).coerceIn(0, 59),
+            eveningAdhkarEnabled = prefs[Keys.EVENING_ADHKAR_ENABLED] ?: true,
+            eveningAdhkarHour = (prefs[Keys.EVENING_ADHKAR_HOUR] ?: 18).coerceIn(0, 23),
+            eveningAdhkarMinute = (prefs[Keys.EVENING_ADHKAR_MINUTE] ?: 0).coerceIn(0, 59)
         )
     }
 
@@ -222,6 +241,12 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.LOCK_SCREEN_FULLSCREEN] = s.lockScreenFullScreenEnabled
             prefs[Keys.LOCK_SCREEN_MODE] = parseLockMode(s.lockScreenContentMode)
             prefs[Keys.LOCK_SCREEN_LAST_ID] = s.lastLockScreenItemId
+            prefs[Keys.MORNING_ADHKAR_ENABLED] = s.morningAdhkarEnabled
+            prefs[Keys.MORNING_ADHKAR_HOUR] = s.morningAdhkarHour.coerceIn(0, 23)
+            prefs[Keys.MORNING_ADHKAR_MINUTE] = s.morningAdhkarMinute.coerceIn(0, 59)
+            prefs[Keys.EVENING_ADHKAR_ENABLED] = s.eveningAdhkarEnabled
+            prefs[Keys.EVENING_ADHKAR_HOUR] = s.eveningAdhkarHour.coerceIn(0, 23)
+            prefs[Keys.EVENING_ADHKAR_MINUTE] = s.eveningAdhkarMinute.coerceIn(0, 59)
         }
     }
 

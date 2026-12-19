@@ -1,28 +1,30 @@
+import {
+  EVENING_ADHKAR_ASSET_URL,
+  EVENING_ADHKAR_AUDIO_FILE,
+  MORNING_ADHKAR_ASSET_URL,
+  MORNING_ADHKAR_AUDIO_FILE,
+} from '../data/morningEveningAdhkar';
 import { AudioCategory } from '../types/noor';
 
 export const AUDIO_CATEGORY_INFO: Record<
   AudioCategory,
-  { titleAr: string; androidFolder: string; descriptionAr: string }
+  { titleAr: string; descriptionAr: string }
 > = {
   adhan: {
     titleAr: 'صوتيات الأذان',
-    androidFolder: 'app/src/main/assets/audio/adhan/',
-    descriptionAr: 'مخصص حصرياً لملفات الأذان الخمسة وتنبيه قيام الليل.',
+    descriptionAr: 'مخصص لتسجيلات الأذان وتنبيه قيام الليل.',
   },
   adhkar: {
     titleAr: 'صوتيات الأذكار',
-    androidFolder: 'app/src/main/assets/audio/adhkar/',
-    descriptionAr: 'مخصص حصرياً لتسجيلات الأذكار والتسبيح — منفصل تماماً عن الأذان.',
+    descriptionAr: 'مخصص لتسجيلات الأذكار والتسبيح اليومي.',
   },
   quran: {
     titleAr: 'تلاوات القرآن الكريم',
-    androidFolder: 'app/src/main/assets/audio/quran/',
-    descriptionAr: 'مخصص حصرياً لتلاوات السور (surah_001.mp3 .. surah_114.mp3).',
+    descriptionAr: 'مخصص لتلاوات سور القرآن الكريم.',
   },
   dua: {
     titleAr: 'صوتيات الأدعية',
-    androidFolder: 'app/src/main/assets/audio/dua/',
-    descriptionAr: 'مخصص حصرياً لتسجيلات الأدعية المأثورة.',
+    descriptionAr: 'مخصص لتسجيلات الأدعية المأثورة.',
   },
 };
 
@@ -54,6 +56,8 @@ class IsolatedAudioEngine {
       ['dhikr_salat_nabi_full.mp3', '/audio/adhkar/dhikr_salat_nabi_full.mp3'],
       ['dhikr_istighfar.mp3', '/audio/adhkar/dhikr_istighfar.mp3'],
       ['dhikr_maghfirah.mp3', '/audio/adhkar/dhikr_maghfirah.mp3'],
+      [MORNING_ADHKAR_AUDIO_FILE, MORNING_ADHKAR_ASSET_URL],
+      [EVENING_ADHKAR_AUDIO_FILE, EVENING_ADHKAR_ASSET_URL],
     ]),
     quran: new Map(),
     dua: new Map([
@@ -159,7 +163,10 @@ class IsolatedAudioEngine {
         fileName,
         title,
         isPlaying: false,
-        errorMessage: `ملف الصوت غير مرفق بعد في فئة ${AUDIO_CATEGORY_INFO[category].titleAr}: ${fileName} (مسار أندرويد: ${AUDIO_CATEGORY_INFO[category].androidFolder}${fileName})`,
+        errorMessage:
+          category === 'quran'
+            ? 'التلاوة الصوتية للقرآن الكريم غير متوفرة حالياً، ستُضاف قريباً.'
+            : 'التسجيل الصوتي غير متوفر حالياً.',
       });
       return false;
     }

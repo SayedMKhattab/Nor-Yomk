@@ -110,6 +110,7 @@ import com.nooryawmak.ui.theme.IvoryCanvas
 import com.nooryawmak.ui.theme.NoorYawmakTheme
 import com.nooryawmak.ui.theme.SoftGold
 import com.nooryawmak.ui.theme.SoftGoldBright
+import java.time.LocalTime
 
 enum class NoorTab(val route: String, val labelAr: String, val icon: ImageVector) {
     HOME("home", "الرئيسية", Icons.Rounded.Home),
@@ -196,9 +197,10 @@ private fun NoorRootContent(
     fun openMorningEveningAdhkar() {
         showMissionsModal = false
         showStoreModal = false
-        requestedDuaCategory = "أذكار الصباح والمساء"
-        duaRequestKey += 1
-        activeTab = NoorTab.DUA
+        val hour = LocalTime.now().hour
+        requestedDhikrMode = if (hour in 4..15) "morning" else "evening"
+        dhikrRequestKey += 1
+        activeTab = NoorTab.ADHKAR
     }
 
     fun openSurah(surahNumber: Int) {

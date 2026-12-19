@@ -28,7 +28,7 @@ interface PrayerViewProps {
 }
 
 const MODE_LABELS: Record<PrayerNotificationMode, string> = {
-  full_adhan: 'أذان كامل (MP3)',
+  full_adhan: 'أذان كامل',
   normal_sound: 'صوت تنبيه عادي',
   silent: 'إشعار صامت',
   disabled: 'معطل',

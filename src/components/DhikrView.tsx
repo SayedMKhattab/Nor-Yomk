@@ -1,16 +1,37 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, CheckCircle2, Heart, Pause, Play, RotateCcw, Share2, Sparkles, Trophy } from 'lucide-react';
-import { DHIKR_NOTIFICATION_AUDIO_FILE } from '../data/islamicContent';
+import {
+  Bell,
+  CheckCircle2,
+  Heart,
+  Moon,
+  Pause,
+  Play,
+  RotateCcw,
+  Share2,
+  Sparkles,
+  Square,
+  Sun,
+  Trophy,
+} from 'lucide-react';
 import { formatTimeArabic12h } from '../data/lockScreenContent';
+import {
+  EVENING_ADHKAR_AUDIO_FILE,
+  MORNING_ADHKAR_AUDIO_FILE,
+  MorningEveningDhikrItem,
+  MorningEveningKey,
+  getMorningEveningItems,
+  morningEveningProgressKey,
+} from '../data/morningEveningAdhkar';
 import {
   POST_PRAYER_META,
   getPostPrayerAdhkarFor,
   postPrayerProgressKey,
 } from '../data/postPrayerAdhkar';
-import { isolatedAudioEngine } from '../utils/audioManager';
+import { CategoryAudioState, isolatedAudioEngine } from '../utils/audioManager';
 import {
   DhikrItem,
   MissionsState,
+  MorningEveningProgressState,
   NoorAppSettings,
   NotificationSoundMode,
   PostPrayerDhikrItem,
@@ -25,16 +46,22 @@ interface DhikrViewProps {
   settings: NoorAppSettings;
   tasbih: TasbihState;
   missionsState: MissionsState;
-  dhikrSectionMode: 'general' | 'post_prayer';
+  dhikrSectionMode: 'general' | 'morning' | 'evening' | 'post_prayer';
   selectedPostPrayer: PostPrayerKey;
   postPrayerProgress: PostPrayerProgressState;
-  onChangeSectionMode: (mode: 'general' | 'post_prayer') => void;
+  morningEveningProgress: MorningEveningProgressState;
+  audioState?: CategoryAudioState;
+  onChangeSectionMode: (mode: 'general' | 'morning' | 'evening' | 'post_prayer') => void;
   onSelectPostPrayer: (prayer: PostPrayerKey) => void;
   onIncrementPostPrayer: (
     prayer: PostPrayerKey,
     item: PostPrayerDhikrItem & { resolvedTarget: number }
   ) => void;
   onResetPostPrayer: (prayer: PostPrayerKey) => void;
+  onIncrementMorningEvening: (key: MorningEveningKey, item: MorningEveningDhikrItem) => void;
+  onResetMorningEvening: (key: MorningEveningKey) => void;
+  onPlayMorningEveningAudio: (key: MorningEveningKey) => void;
+  onStopAudio?: () => void;
   onPlayPostPrayerAudio: (fileName: string, title: string) => void;
   onIncrement: (id: string) => void;
   onReset: (id: string) => void;
@@ -70,10 +97,16 @@ export const DhikrView: React.FC<DhikrViewProps> = ({
   dhikrSectionMode,
   selectedPostPrayer,
   postPrayerProgress,
+  morningEveningProgress,
+  audioState,
   onChangeSectionMode,
   onSelectPostPrayer,
   onIncrementPostPrayer,
   onResetPostPrayer,
+  onIncrementMorningEvening,
+  onResetMorningEvening,
+  onPlayMorningEveningAudio,
+  onStopAudio,
   onPlayPostPrayerAudio,
   onIncrement,
   onReset,
@@ -117,13 +150,213 @@ export const DhikrView: React.FC<DhikrViewProps> = ({
     return (postPrayerProgress.countsByPrayerAndId[key] ?? 0) >= item.resolvedTarget;
   }).length;
 
+  const morningEnabled = settings.morningAdhkarEnabled ?? true;
+  const morningHour = settings.morningAdhkarHour ?? 6;
+  const morningMinute = settings.morningAdhkarMinute ?? 0;
+  const eveningEnabled = settings.eveningAdhkarEnabled ?? true;
+  const eveningHour = settings.eveningAdhkarHour ?? 18;
+  const eveningMinute = settings.eveningAdhkarMinute ?? 0;
+
+  const isMorningPlaying =
+    Boolean(audioState?.isPlaying) &&
+    audioState?.category === 'adhkar' &&
+    audioState?.fileName === MORNING_ADHKAR_AUDIO_FILE;
+  const isEveningPlaying =
+    Boolean(audioState?.isPlaying) &&
+    audioState?.category === 'adhkar' &&
+    audioState?.fileName === EVENING_ADHKAR_AUDIO_FILE;
+
+  const renderMorningEveningScheduleCard = () => (
+    <section className="noor-card space-y-4 border-[#C9A23F]/40 p-5">
+      <div>
+        <h2 className="text-base font-bold text-[#0B3D2E] dark:text-[#34B288]">
+          التشغيل التلقائي لأذكار الصباح والمساء
+        </h2>
+        <p className="mt-0.5 text-xs text-[#556960] dark:text-[#A9BEB4]">
+          يشتغل التسجيل الصوتي الكامل تلقائياً يومياً (6:00 ص و 6:00 م افتراضياً)، ويمكنك تعطيله أو تحديد الوقت المناسب لك.
+        </p>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {/* Morning */}
+        <div className="space-y-3 rounded-2xl border border-[#E2DAC7] bg-[#FBF8F1]/60 p-4 dark:border-[#234136] dark:bg-[#0D1E18]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sun className="h-4 w-4 text-[#C9A23F]" />
+              <div>
+                <h3 className="text-sm font-bold">أذكار الصباح</h3>
+                <p className="text-[11px] text-[#556960] dark:text-[#A9BEB4]">
+                  {morningEnabled
+                    ? `تعمل تلقائياً الساعة ${formatTimeArabic12h(morningHour, morningMinute)}`
+                    : 'التشغيل التلقائي متوقف'}
+                </p>
+              </div>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold">
+              <input
+                type="checkbox"
+                checked={morningEnabled}
+                onChange={(e) => onUpdateReminderSettings({ morningAdhkarEnabled: e.target.checked })}
+                className="h-4 w-4 accent-[#0B3D2E] dark:accent-[#34B288]"
+              />
+              <span>{morningEnabled ? 'مفعل' : 'متوقف'}</span>
+            </label>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <select
+              value={morningHour}
+              onChange={(e) =>
+                onUpdateReminderSettings({ morningAdhkarHour: Number(e.target.value) })
+              }
+              aria-label="ساعة أذكار الصباح"
+              className="min-h-[38px] flex-1 rounded-xl border border-[#D8CEB8] bg-white px-2.5 text-xs font-semibold dark:border-[#234136] dark:bg-[#10231C]"
+            >
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h} className="dark:bg-[#10231C]">
+                  {formatTimeArabic12h(h, morningMinute)}
+                </option>
+              ))}
+            </select>
+            <select
+              value={morningMinute}
+              onChange={(e) =>
+                onUpdateReminderSettings({ morningAdhkarMinute: Number(e.target.value) })
+              }
+              aria-label="دقيقة أذكار الصباح"
+              className="min-h-[38px] w-24 rounded-xl border border-[#D8CEB8] bg-white px-2 text-xs font-semibold dark:border-[#234136] dark:bg-[#10231C]"
+            >
+              {[0, 15, 30, 45].map((m) => (
+                <option key={m} value={m} className="dark:bg-[#10231C]">
+                  :{String(m).padStart(2, '0')}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {isMorningPlaying ? (
+              <button
+                type="button"
+                onClick={() => onStopAudio?.()}
+                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-600 px-3 text-xs font-bold text-white"
+              >
+                <Square className="h-3.5 w-3.5" />
+                <span>إيقاف أذكار الصباح</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onPlayMorningEveningAudio('morning')}
+                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0B3D2E] px-3 text-xs font-bold text-white dark:bg-[#34B288] dark:text-[#06231A]"
+              >
+                <Play className="h-3.5 w-3.5" />
+                <span>تشغيل الآن</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Evening */}
+        <div className="space-y-3 rounded-2xl border border-[#E2DAC7] bg-[#FBF8F1]/60 p-4 dark:border-[#234136] dark:bg-[#0D1E18]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Moon className="h-4 w-4 text-[#135E46] dark:text-[#34B288]" />
+              <div>
+                <h3 className="text-sm font-bold">أذكار المساء</h3>
+                <p className="text-[11px] text-[#556960] dark:text-[#A9BEB4]">
+                  {eveningEnabled
+                    ? `تعمل تلقائياً الساعة ${formatTimeArabic12h(eveningHour, eveningMinute)}`
+                    : 'التشغيل التلقائي متوقف'}
+                </p>
+              </div>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold">
+              <input
+                type="checkbox"
+                checked={eveningEnabled}
+                onChange={(e) => onUpdateReminderSettings({ eveningAdhkarEnabled: e.target.checked })}
+                className="h-4 w-4 accent-[#0B3D2E] dark:accent-[#34B288]"
+              />
+              <span>{eveningEnabled ? 'مفعل' : 'متوقف'}</span>
+            </label>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <select
+              value={eveningHour}
+              onChange={(e) =>
+                onUpdateReminderSettings({ eveningAdhkarHour: Number(e.target.value) })
+              }
+              aria-label="ساعة أذكار المساء"
+              className="min-h-[38px] flex-1 rounded-xl border border-[#D8CEB8] bg-white px-2.5 text-xs font-semibold dark:border-[#234136] dark:bg-[#10231C]"
+            >
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h} className="dark:bg-[#10231C]">
+                  {formatTimeArabic12h(h, eveningMinute)}
+                </option>
+              ))}
+            </select>
+            <select
+              value={eveningMinute}
+              onChange={(e) =>
+                onUpdateReminderSettings({ eveningAdhkarMinute: Number(e.target.value) })
+              }
+              aria-label="دقيقة أذكار المساء"
+              className="min-h-[38px] w-24 rounded-xl border border-[#D8CEB8] bg-white px-2 text-xs font-semibold dark:border-[#234136] dark:bg-[#10231C]"
+            >
+              {[0, 15, 30, 45].map((m) => (
+                <option key={m} value={m} className="dark:bg-[#10231C]">
+                  :{String(m).padStart(2, '0')}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {isEveningPlaying ? (
+              <button
+                type="button"
+                onClick={() => onStopAudio?.()}
+                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-600 px-3 text-xs font-bold text-white"
+              >
+                <Square className="h-3.5 w-3.5" />
+                <span>إيقاف أذكار المساء</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onPlayMorningEveningAudio('evening')}
+                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0B3D2E] px-3 text-xs font-bold text-white dark:bg-[#34B288] dark:text-[#06231A]"
+              >
+                <Play className="h-3.5 w-3.5" />
+                <span>تشغيل الآن</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+
+  const activeMeKey: MorningEveningKey | null =
+    dhikrSectionMode === 'morning' || dhikrSectionMode === 'evening' ? dhikrSectionMode : null;
+  const activeMeItems = activeMeKey ? getMorningEveningItems(activeMeKey) : [];
+  const activeMeCompleted = activeMeKey
+    ? activeMeItems.filter(
+        (item) =>
+          (morningEveningProgress.countsByKey[morningEveningProgressKey(activeMeKey, item.id)] ?? 0) >=
+          item.targetCount
+      ).length
+    : 0;
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1.5">
           <h1 className="text-2xl font-bold sm:text-3xl">مكتبة الأذكار والتسبيح</h1>
           <p className="text-sm text-[#556960] dark:text-[#A9BEB4]">
-            الأذكار العامة والتسبيح اليومي وأذكار دبر كل صلاة مفروضة من السنة الصحيحة.
+            أذكار الصباح والمساء الكاملة، والتسبيح اليومي، وأذكار دبر كل صلاة مفروضة من السنة الصحيحة.
           </p>
         </div>
 
@@ -137,35 +370,226 @@ export const DhikrView: React.FC<DhikrViewProps> = ({
         </button>
       </header>
 
-      {/* Mode Switcher: General Adhkar vs Post-Prayer Adhkar */}
-      <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#E2DAC7] bg-[#F3EDE0] p-1.5 dark:border-[#234136] dark:bg-[#10231C]">
+      {/* Mode Switcher: General, Morning, Evening, Post-Prayer */}
+      <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#E2DAC7] bg-[#F3EDE0] p-1.5 sm:grid-cols-4 dark:border-[#234136] dark:bg-[#10231C]">
         <button
           type="button"
           onClick={() => onChangeSectionMode('general')}
-          className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-colors ${
+          className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors sm:text-sm ${
             dhikrSectionMode === 'general'
               ? 'bg-[#0B3D2E] text-[#FBF8F1] shadow-sm dark:bg-[#34B288] dark:text-[#06231A]'
               : 'text-[#556960] hover:text-[#14241E] dark:text-[#A9BEB4]'
           }`}
         >
-          <Sparkles className="h-4 w-4" />
-          <span>الأذكار والتسبيح</span>
+          <Sparkles className="h-4 w-4 shrink-0" />
+          <span className="truncate">الأذكار والتسبيح</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onChangeSectionMode('morning')}
+          className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors sm:text-sm ${
+            dhikrSectionMode === 'morning'
+              ? 'bg-[#0B3D2E] text-[#FBF8F1] shadow-sm dark:bg-[#34B288] dark:text-[#06231A]'
+              : 'text-[#556960] hover:text-[#14241E] dark:text-[#A9BEB4]'
+          }`}
+        >
+          <Sun className="h-4 w-4 shrink-0" />
+          <span className="truncate">أذكار الصباح</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onChangeSectionMode('evening')}
+          className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors sm:text-sm ${
+            dhikrSectionMode === 'evening'
+              ? 'bg-[#0B3D2E] text-[#FBF8F1] shadow-sm dark:bg-[#34B288] dark:text-[#06231A]'
+              : 'text-[#556960] hover:text-[#14241E] dark:text-[#A9BEB4]'
+          }`}
+        >
+          <Moon className="h-4 w-4 shrink-0" />
+          <span className="truncate">أذكار المساء</span>
         </button>
         <button
           type="button"
           onClick={() => onChangeSectionMode('post_prayer')}
-          className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-colors ${
+          className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors sm:text-sm ${
             dhikrSectionMode === 'post_prayer'
               ? 'bg-[#0B3D2E] text-[#FBF8F1] shadow-sm dark:bg-[#34B288] dark:text-[#06231A]'
               : 'text-[#556960] hover:text-[#14241E] dark:text-[#A9BEB4]'
           }`}
         >
-          <Heart className="h-4 w-4" />
-          <span>أذكار بعد الصلاة</span>
+          <Heart className="h-4 w-4 shrink-0" />
+          <span className="truncate">بعد الصلاة</span>
         </button>
       </div>
 
-      {dhikrSectionMode === 'post_prayer' ? (
+      {activeMeKey ? (
+        <div className="space-y-5">
+          {renderMorningEveningScheduleCard()}
+
+          {/* Morning/Evening Header Progress & Full Audio */}
+          <section className="noor-card flex flex-wrap items-center justify-between gap-4 border-[#C9A23F]/40 p-5">
+            <div>
+              <h2 className="text-lg font-bold text-[#0B3D2E] dark:text-[#34B288]">
+                {activeMeKey === 'morning' ? 'أذكار الصباح الكاملة' : 'أذكار المساء الكاملة'}
+              </h2>
+              <p className="mt-1 text-xs text-[#556960] dark:text-[#A9BEB4]">
+                منجز اليوم: {activeMeCompleted} من {activeMeItems.length} ذكر
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {(activeMeKey === 'morning' ? isMorningPlaying : isEveningPlaying) ? (
+                <button
+                  type="button"
+                  onClick={() => onStopAudio?.()}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-red-600 px-3.5 text-xs font-bold text-white"
+                >
+                  <Square className="h-3.5 w-3.5" />
+                  <span>إيقاف التسجيل الكامل</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onPlayMorningEveningAudio(activeMeKey)}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-3.5 text-xs font-bold text-white dark:bg-[#34B288] dark:text-[#06231A]"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  <span>استماع للتسجيل الكامل</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onResetMorningEvening(activeMeKey)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#D8CEB8] px-3.5 text-xs font-semibold transition-colors hover:bg-[#F3EDE0] dark:border-[#234136] dark:hover:bg-[#19332A]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>تصفير</span>
+              </button>
+            </div>
+          </section>
+
+          <section className="grid gap-4 md:grid-cols-2">
+            {activeMeItems.map((item) => {
+              const progKey = morningEveningProgressKey(activeMeKey, item.id);
+              const count = morningEveningProgress.countsByKey[progKey] ?? 0;
+              const isDone = count >= item.targetCount;
+              const pct = Math.min(100, Math.round((count / Math.max(1, item.targetCount)) * 100));
+              const radius = 16;
+              const circumference = 2 * Math.PI * radius;
+              const strokeOffset = circumference - (pct / 100) * circumference;
+
+              return (
+                <article
+                  key={`${activeMeKey}:${item.id}`}
+                  className={`noor-card flex flex-col justify-between p-5 transition-colors ${
+                    isDone ? 'border-[#135E46]/50 dark:border-[#34B288]/50' : ''
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold text-[#135E46] dark:text-[#34B288]">
+                          {item.titleAr}
+                        </h3>
+                        <p className="mt-0.5 text-[11px] text-[#556960] dark:text-[#A9BEB4]">
+                          {item.source}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onShare(`${item.text}\n— ${item.source}\nتطبيق نور يومك`)
+                        }
+                        aria-label="مشاركة الذكر"
+                        className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl hover:bg-[#F3EDE0] dark:hover:bg-[#19332A]"
+                      >
+                        <Share2 className="h-4 w-4 text-[#556960] dark:text-[#A9BEB4]" />
+                      </button>
+                    </div>
+
+                    <p
+                      className="font-quran mt-3 leading-relaxed"
+                      style={{ fontSize: `${1.35 * settings.arabicFontScale}rem` }}
+                    >
+                      {item.text}
+                    </p>
+                    {item.virtueAr && (
+                      <p className="mt-2 text-xs font-medium text-[#C9A23F]">{item.virtueAr}</p>
+                    )}
+                  </div>
+
+                  <div className="mt-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <div className="relative flex h-9 w-9 shrink-0 items-center justify-center">
+                          <svg className="h-9 w-9 -rotate-90" viewBox="0 0 40 40">
+                            <circle
+                              cx="20"
+                              cy="20"
+                              r={radius}
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="3"
+                              className="text-[#EFE9DA] dark:text-[#19332A]"
+                            />
+                            <circle
+                              cx="20"
+                              cy="20"
+                              r={radius}
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="3"
+                              strokeLinecap="round"
+                              strokeDasharray={circumference}
+                              strokeDashoffset={strokeOffset}
+                              className={
+                                isDone ? 'text-[#C9A23F]' : 'text-[#0B3D2E] dark:text-[#34B288]'
+                              }
+                            />
+                          </svg>
+                          <span className="tabular-nums absolute text-[9px] font-bold">{pct}%</span>
+                        </div>
+                        <span className="tabular-nums font-bold">
+                          {count} / {item.targetCount}
+                        </span>
+                      </div>
+                      <span className="text-[#556960] dark:text-[#A9BEB4]">
+                        {isDone ? 'أتممت الذكر بحمد الله' : `المتبقي ${item.targetCount - count}`}
+                      </span>
+                    </div>
+
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFE9DA] dark:bg-[#19332A]">
+                      <div
+                        className={`h-full transition-all duration-150 ${
+                          isDone ? 'bg-[#C9A23F]' : 'bg-[#0B3D2E] dark:bg-[#34B288]'
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+
+                    {isDone ? (
+                      <div className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#E6F1EC] px-4 text-xs font-bold text-[#0B3D2E] dark:bg-[#134836] dark:text-[#D5F2E6]">
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>تم الذكر بحمد الله</span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHapticTap();
+                          onIncrementMorningEvening(activeMeKey, item);
+                        }}
+                        className="min-h-[44px] w-full rounded-xl bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white transition-transform active:scale-[0.98] dark:bg-[#34B288] dark:text-[#06231A]"
+                      >
+                        {item.targetCount === 1 ? 'تم القراءة (✓)' : 'تسبيح (+1)'}
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+        </div>
+      ) : dhikrSectionMode === 'post_prayer' ? (
         <div className="space-y-5">
           {/* 5 Obligatory Prayer Selector Pills */}
           <div className="flex gap-2 overflow-x-auto pb-1">
@@ -346,6 +770,8 @@ export const DhikrView: React.FC<DhikrViewProps> = ({
             onToggleMuteTapSound={onToggleMuteTapSound}
             onOpenTapSoundsStore={onOpenTapSoundsStore}
           />
+
+          {renderMorningEveningScheduleCard()}
 
           {/* Random Dhikr Reminder Engine */}
           <section className="noor-card p-6">
@@ -582,7 +1008,7 @@ export const DhikrView: React.FC<DhikrViewProps> = ({
                 if (totalReady > 0) {
                   return `الصوتيات الجاهزة للتشغيل التلقائي عند التذكير: ${dhikrAudioCount} أذكار و${duaAudioCount} أدعية (تعمل تلقائياً كل ${settings.dhikrIntervalMinutes} دقيقة خلال ساعات النشاط).`;
                 }
-                return `صوت تنبيه الأذكار التلقائي (${DHIKR_NOTIFICATION_AUDIO_FILE}) غير مرفق بعد في مجلد الأذكار.`;
+                return 'سيعمل التذكير بالإشعارات الصوتية فور توفرها.';
               })()}
             </p>
           </section>
