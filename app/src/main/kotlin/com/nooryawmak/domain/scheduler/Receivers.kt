@@ -25,7 +25,6 @@ import com.nooryawmak.domain.dhikr.DhikrReminderSelector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.WeekFields
@@ -43,12 +42,12 @@ private fun buildContentIntent(context: Context): PendingIntent {
     )
 }
 
-private inline fun runReceiverWithWakeLock(
+private fun runReceiverWithWakeLock(
     receiver: BroadcastReceiver,
     context: Context,
     tag: String,
     timeoutMs: Long = 20_000L,
-    crossinline work: () -> Unit
+    work: suspend () -> Unit
 ) {
     val pendingResult = receiver.goAsync()
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
