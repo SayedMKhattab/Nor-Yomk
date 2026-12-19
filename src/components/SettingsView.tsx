@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, FileAudio, RotateCcw, Upload } from 'lucide-react';
+import { BookOpen, Eye, FileAudio, RotateCcw, Upload } from 'lucide-react';
 import { APP_IDENTITY, CALCULATION_METHODS, DHIKR_NOTIFICATION_AUDIO_FILE } from '../data/islamicContent';
 import { AUDIO_CATEGORY_INFO, isolatedAudioEngine } from '../utils/audioManager';
 import { getLocalDateIso } from '../utils/prayerTimes';
@@ -20,6 +20,7 @@ interface SettingsViewProps {
   onResetAll: () => void;
   onOpenHadith: () => void;
   onOpenCreatorSupport: () => void;
+  onOpenLockScreenPreview?: () => void;
 }
 
 const WEEK_DAYS_AR = [
@@ -47,6 +48,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onResetAll,
   onOpenHadith,
   onOpenCreatorSupport,
+  onOpenLockScreenPreview,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -102,6 +104,70 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className="tabular-nums mt-1 w-full rounded-lg border border-[#D8CEB8] bg-transparent px-2.5 py-1 text-lg font-bold dark:border-[#234136]"
           />
         </div>
+      </section>
+
+      {/* Lock Screen Ayah & Dhikr Card Settings */}
+      <section className="noor-card border-[#C9A23F]/45 bg-[#0B3D2E]/[0.03] p-6 dark:bg-[#34B288]/[0.06]">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-bold">آيات وأذكار شاشة القفل</h2>
+            <p className="mt-1 text-xs text-[#556960] dark:text-[#A9BEB4]">
+              بطاقة زمردية مذهبة تتغير تلقائياً في كل مرة تقفل فيها الشاشة وتفتحها (على تطبيق أندرويد).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              onUpdateSettings({
+                lockScreenCardEnabled: !(settings.lockScreenCardEnabled ?? true),
+              })
+            }
+            className={`min-h-[44px] rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
+              (settings.lockScreenCardEnabled ?? true)
+                ? 'bg-[#0B3D2E] text-white dark:bg-[#34B288] dark:text-[#06231A]'
+                : 'border border-[#D8CEB8] text-[#556960] dark:border-[#234136]'
+            }`}
+          >
+            {(settings.lockScreenCardEnabled ?? true) ? 'مفعلة' : 'معطلة'}
+          </button>
+        </div>
+
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {(
+            [
+              { id: 'both', label: 'آيات وأذكار' },
+              { id: 'quran', label: 'آيات قرآنية' },
+              { id: 'dhikr', label: 'أذكار فقط' },
+            ] as const
+          ).map((opt) => {
+            const active = (settings.lockScreenContentMode ?? 'both') === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onUpdateSettings({ lockScreenContentMode: opt.id })}
+                className={`min-h-[42px] rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'border-[#C9A23F] bg-[#0B3D2E] text-[#FBF8F1] dark:bg-[#34B288] dark:text-[#06231A]'
+                    : 'border-[#D8CEB8] bg-transparent text-[#556960] hover:bg-[#F3EDE0] dark:border-[#234136] dark:text-[#A9BEB4] dark:hover:bg-[#19332A]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {onOpenLockScreenPreview && (
+          <button
+            type="button"
+            onClick={onOpenLockScreenPreview}
+            className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#135E46] dark:bg-[#34B288] dark:text-[#06231A]"
+          >
+            <Eye className="h-4 w-4" />
+            <span>معاينة بطاقة شاشة القفل الآن</span>
+          </button>
+        )}
       </section>
 
       {/* Dedicated Weekly Creator Supplication Section */}

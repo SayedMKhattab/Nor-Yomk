@@ -119,17 +119,30 @@ object PrayerDhikrPausePolicy {
         nowEpochMs: Long,
         intervalMinutes: Int,
         zone: ZoneId,
-        scheduleProvider: (LocalDate) -> PrayerDaySchedule
+        scheduleProvider: (LocalDate) -> PrayerDaySchedule,
+        activeWindowAdjuster: ((Long) -> Long)? = null
     ): NextDhikrScheduleResult {
         val safeIntervalMs = intervalMinutes.coerceIn(1, 60) * 60_000L
         val nowWindows = windowsAroundEpoch(nowEpochMs, zone, scheduleProvider)
         val activeAtNow = activePauseWindowAt(nowEpochMs, nowWindows)
 
         var candidateMs = nowEpochMs + safeIntervalMs
+        if (activeWindowAdjuster != null) {
+            val adjusted = activeWindowAdjuster(candidateMs)
+            if (adjusted > candidateMs) {
+                candidateMs = adjusted
+            }
+        }
         var skipped = 0
         var guard = 0
 
         while (guard < 1440) {
+            if (activeWindowAdjuster != null) {
+                val adjusted = activeWindowAdjuster(candidateMs)
+                if (adjusted > candidateMs) {
+                    candidateMs = adjusted
+                }
+            }
             val windows = windowsAroundEpoch(candidateMs, zone, scheduleProvider)
             val blockingWindow = activePauseWindowAt(candidateMs, windows)
             if (blockingWindow == null) {

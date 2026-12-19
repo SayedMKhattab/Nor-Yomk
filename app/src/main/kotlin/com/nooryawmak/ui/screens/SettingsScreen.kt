@@ -1,8 +1,11 @@
 package com.nooryawmak.ui.screens
 
+import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +21,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -39,8 +43,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nooryawmak.LockScreenCardActivity
 import com.nooryawmak.data.model.CalculationMethod
 import com.nooryawmak.data.model.IslamicConstants
+import com.nooryawmak.domain.dhikr.DhikrReminderSelector
 import com.nooryawmak.openAppDetailsSettings
 import com.nooryawmak.requestIgnoreBatteryOptimizationsForApp
 import com.nooryawmak.ui.NoorViewModel
@@ -63,14 +69,19 @@ fun SettingsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     var dndGranted by remember { mutableStateOf(nm.isNotificationPolicyAccessGranted) }
     var batteryUnrestricted by remember { mutableStateOf(pm.isIgnoringBatteryOptimizations(context.packageName)) }
+    var exactAlarmGranted by remember {
+        mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms())
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 dndGranted = nm.isNotificationPolicyAccessGranted
                 batteryUnrestricted = pm.isIgnoringBatteryOptimizations(context.packageName)
+                exactAlarmGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -164,6 +175,110 @@ fun SettingsScreen(
             }
         }
 
+        // Lock Screen Ayah & Dhikr Card Settings
+        item {
+            val modeOptions = listOf(
+                "both" to "آيات وأذكار",
+                "quran" to "آيات قرآنية فقط",
+                "dhikr" to "أذكار فقط"
+            )
+            NoorSurfaceCard(
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                borderColor = SoftGold.copy(alpha = 0.45f)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "آيات وأذكار شاشة القفل",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "تظهر بتصميم زمردي مذهب وتتغير تلقائياً كلما قفلت الشاشة وفتحتها.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.lockScreenCardEnabled,
+                            onCheckedChange = { enabled ->
+                                viewModel.updateLockScreenSettings(
+                                    enabled = enabled,
+                                    fullScreenEnabled = settings.lockScreenFullScreenEnabled,
+                                    contentMode = settings.lockScreenContentMode
+                                )
+                            }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        modeOptions.forEach { (key, label) ->
+                            FilterChip(
+                                selected = settings.lockScreenContentMode == key,
+                                onClick = {
+                                    viewModel.updateLockScreenSettings(
+                                        enabled = settings.lockScreenCardEnabled,
+                                        fullScreenEnabled = settings.lockScreenFullScreenEnabled,
+                                        contentMode = key
+                                    )
+                                },
+                                label = { Text(label, maxLines = 1, softWrap = false) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "عرض البطاقة بملء شاشة القفل عند الإضاءة",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "اختياري: تفتح بطاقة ليلية فاخرة بالساعة والتاريخ فوق شاشة القفل.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.lockScreenFullScreenEnabled,
+                            onCheckedChange = { full ->
+                                viewModel.updateLockScreenSettings(
+                                    enabled = settings.lockScreenCardEnabled,
+                                    fullScreenEnabled = full,
+                                    contentMode = settings.lockScreenContentMode
+                                )
+                            }
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(context, LockScreenCardActivity::class.java))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("معاينة بطاقة شاشة القفل الآن")
+                    }
+                }
+            }
+        }
+
         // Weekly Creator Supplication section
         item {
             NoorSurfaceCard {
@@ -230,6 +345,33 @@ fun SettingsScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(if (dndGranted) "عدم الإزعاج مفعل" else "عدم الإزعاج")
+                        }
+                    }
+                    val dhikrWindowSummary = if (settings.dhikrActive24Hours) {
+                        "طوال اليوم (24 ساعة)"
+                    } else {
+                        "من ${DhikrReminderSelector.formatTimeArabic12h(settings.dhikrActiveStartHour, settings.dhikrActiveStartMinute)} إلى ${DhikrReminderSelector.formatTimeArabic12h(settings.dhikrActiveEndHour, settings.dhikrActiveEndMinute)}"
+                    }
+                    Text(
+                        text = "أوقات عمل الأذكار العشوائية حالياً: $dhikrWindowSummary (يمكن تعديلها من شاشة الأذكار).",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (!exactAlarmGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        Button(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                            Uri.parse("package:${context.packageName}")
+                                        )
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("تفعيل إذن منبه الأذان الدقيق")
                         }
                     }
                     OutlinedButton(

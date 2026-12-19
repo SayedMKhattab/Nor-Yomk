@@ -198,6 +198,21 @@ class NoorAudioEngine(private val context: Context) {
         _state.value = _state.value.copy(missingFileErrorAr = null)
     }
 
+    fun syncExternalPlaybackState(
+        category: AudioCategory?,
+        title: String,
+        fileName: String,
+        isPlaying: Boolean
+    ) {
+        _state.value = AudioPlaybackState(
+            activeCategory = if (isPlaying) category else null,
+            activeTitle = if (isPlaying) title else "",
+            activeFileName = if (isPlaying) fileName else "",
+            isPlaying = isPlaying,
+            missingFileErrorAr = null
+        )
+    }
+
     fun release() {
         releaseEnhancer()
         player?.release()

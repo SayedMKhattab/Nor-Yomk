@@ -14,10 +14,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
     <application
@@ -43,6 +45,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Full-screen Lock Screen Quran Ayah & Dhikr Card -->
+        <activity
+            android:name=".LockScreenCardActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:turnScreenOn="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.NoorYawmak.LockScreen" />
+
         <!-- Independent Media3 Audio Service (separates Adhan, Dhikr, Quran, and Dua pipelines) -->
         <service
             android:name=".domain.audio.NoorAudioService"
@@ -52,6 +65,28 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <!-- Dedicated Foreground Audio Service for Background Adhan / Qiyam / Dhikr Alarms -->
+        <service
+            android:name=".domain.audio.NoorBackgroundAudioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Lightweight Lock Screen Ayah & Dhikr Rotation Service -->
+        <service
+            android:name=".domain.lockscreen.LockScreenContentService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="lockscreen_ayah_dhikr_updates" />
+        </service>
+
+        <!-- Lock Screen Notification Action Receiver -->
+        <receiver
+            android:name=".domain.lockscreen.LockScreenActionReceiver"
+            android:enabled="true"
+            android:exported="false" />
 
         <!-- Independent Adhan Alarm Receiver -->
         <receiver
@@ -89,7 +124,7 @@
             android:enabled="true"
             android:exported="false" />
 
-        <!-- Device Reboot, Time Change, Timezone Change & App Update Rescheduler -->
+        <!-- Device Reboot, Time Change, Timezone Change, Exact Alarm Grant & App Update Rescheduler -->
         <receiver
             android:name=".domain.scheduler.BootCompletedReceiver"
             android:enabled="true"
@@ -100,6 +135,7 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 

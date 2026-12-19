@@ -55,8 +55,11 @@ export const DEFAULT_SETTINGS: NoorAppSettings = {
   calculationMethodId: 'egyptian',
   dhikrRemindersEnabled: true,
   dhikrIntervalMinutes: 15,
+  dhikrActive24Hours: false,
   dhikrActiveStartHour: 6,
+  dhikrActiveStartMinute: 0,
   dhikrActiveEndHour: 22,
+  dhikrActiveEndMinute: 0,
   dhikrRandomMode: true,
   lastDhikrIdShown: '',
   dhikrSoundMode: 'audio',
@@ -82,6 +85,8 @@ export const DEFAULT_SETTINGS: NoorAppSettings = {
   weeklyCreatorDuaSoundMode: 'audio',
   lastWeeklyCreatorDuaWeekKey: '',
   duaSoundMode: 'audio',
+  lockScreenCardEnabled: true,
+  lockScreenContentMode: 'both',
 };
 
 function readJson<T>(key: string, fallback: T): T {

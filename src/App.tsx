@@ -30,6 +30,7 @@ import { DhikrView } from './components/DhikrView';
 import { DuaView } from './components/DuaView';
 import { HadithView } from './components/HadithView';
 import { HomeView } from './components/HomeView';
+import { LockScreenPreviewModal } from './components/LockScreenPreviewModal';
 import { MissionsView } from './components/MissionsView';
 import { PageCoverFrame } from './components/PageCoverFrame';
 import { PrayerView } from './components/PrayerView';
@@ -37,6 +38,7 @@ import { QuranView } from './components/QuranView';
 import { SettingsView } from './components/SettingsView';
 import { SplashScreen } from './components/SplashScreen';
 import { StoreSection, StoreView } from './components/StoreView';
+import { isWithinActiveWindow } from './data/lockScreenContent';
 import { CategoryAudioState, isolatedAudioEngine } from './utils/audioManager';
 import { playTasbihTapSound } from './utils/tasbihTapSound';
 import {
@@ -130,6 +132,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NoorTab>('home');
   const [showHadith, setShowHadith] = useState(false);
   const [showCreatorSupport, setShowCreatorSupport] = useState(false);
+  const [showLockScreenPreview, setShowLockScreenPreview] = useState(false);
 
   const [settings, setSettings] = useState<NoorAppSettings>(() => noorStorage.loadSettings());
   const [adhkar, setAdhkar] = useState<DhikrItem[]>(() => noorStorage.loadAdhkar());
@@ -447,10 +450,15 @@ export default function App() {
       activeTimeout = window.setTimeout(() => {
         if (cancelled) return;
         const now = new Date();
-        const h = now.getHours();
-        const start = settings.dhikrActiveStartHour;
-        const end = settings.dhikrActiveEndHour;
-        const within = start === end ? true : start < end ? h >= start && h < end : h >= start || h < end;
+        const within = isWithinActiveWindow(
+          now.getHours(),
+          now.getMinutes(),
+          settings.dhikrActiveStartHour,
+          settings.dhikrActiveStartMinute ?? 0,
+          settings.dhikrActiveEndHour,
+          settings.dhikrActiveEndMinute ?? 0,
+          Boolean(settings.dhikrActive24Hours)
+        );
         if (within && !isDhikrPausedAtEpoch(now.getTime(), resolveScheduleForDate)) {
           triggerDhikrReminder(false);
         }
@@ -468,8 +476,11 @@ export default function App() {
   }, [
     settings.dhikrRemindersEnabled,
     settings.dhikrIntervalMinutes,
+    settings.dhikrActive24Hours,
     settings.dhikrActiveStartHour,
+    settings.dhikrActiveStartMinute,
     settings.dhikrActiveEndHour,
+    settings.dhikrActiveEndMinute,
     resolveScheduleForDate,
     triggerDhikrReminder,
   ]);
@@ -1418,6 +1429,7 @@ export default function App() {
                   setShowHadith(false);
                   setShowCreatorSupport(true);
                 }}
+                onOpenLockScreenPreview={() => setShowLockScreenPreview(true)}
               />
             )}
           </>
@@ -1474,6 +1486,14 @@ export default function App() {
           {toastMessage}
         </div>
       )}
+
+      <LockScreenPreviewModal
+        isOpen={showLockScreenPreview}
+        mode={settings.lockScreenContentMode ?? 'both'}
+        adhkar={adhkar}
+        onClose={() => setShowLockScreenPreview(false)}
+        onShare={handleShare}
+      />
     </div>
   );
 }

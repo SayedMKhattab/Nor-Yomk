@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Bell, CheckCircle2, Heart, Pause, Play, RotateCcw, Share2, Sparkles, Trophy } from 'lucide-react';
 import { DHIKR_NOTIFICATION_AUDIO_FILE } from '../data/islamicContent';
+import { formatTimeArabic12h } from '../data/lockScreenContent';
 import {
   POST_PRAYER_META,
   getPostPrayerAdhkarFor,
@@ -408,42 +409,112 @@ export const DhikrView: React.FC<DhikrViewProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <label className="block text-sm font-medium">ساعات النشاط (وتجنب ساعات النوم)</label>
-                <div className="flex items-center gap-3">
-                  <div className="flex-1">
-                    <span className="text-xs text-[#556960] dark:text-[#A9BEB4]">من الساعة</span>
-                    <select
-                      value={settings.dhikrActiveStartHour}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-sm font-medium">ساعات النشاط (وتجنب النوم)</label>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#135E46] dark:text-[#34B288]">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.dhikrActive24Hours)}
                       onChange={(e) =>
-                        onUpdateReminderSettings({ dhikrActiveStartHour: Number(e.target.value) })
+                        onUpdateReminderSettings({ dhikrActive24Hours: e.target.checked })
                       }
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8CEB8] bg-transparent px-3 text-sm dark:border-[#234136]"
-                    >
-                      {Array.from({ length: 24 }, (_, h) => (
-                        <option key={h} value={h} className="dark:bg-[#10231C]">
-                          {String(h).padStart(2, '0')}:00
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="flex-1">
-                    <span className="text-xs text-[#556960] dark:text-[#A9BEB4]">إلى الساعة</span>
-                    <select
-                      value={settings.dhikrActiveEndHour}
-                      onChange={(e) =>
-                        onUpdateReminderSettings({ dhikrActiveEndHour: Number(e.target.value) })
-                      }
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8CEB8] bg-transparent px-3 text-sm dark:border-[#234136]"
-                    >
-                      {Array.from({ length: 24 }, (_, h) => (
-                        <option key={h} value={h} className="dark:bg-[#10231C]">
-                          {String(h).padStart(2, '0')}:00
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                      className="h-4 w-4 accent-[#0B3D2E] dark:accent-[#34B288]"
+                    />
+                    <span>24 ساعة</span>
+                  </label>
                 </div>
+
+                {settings.dhikrActive24Hours ? (
+                  <p className="rounded-xl border border-[#135E46]/25 bg-[#E6F1EC]/60 px-3 py-2.5 text-xs font-medium text-[#0B3D2E] dark:border-[#34B288]/30 dark:bg-[#134836]/40 dark:text-[#D5F2E6]">
+                    تعمل تذكيرات الأذكار طوال اليوم ليلاً ونهاراً دون توقف (ما عدا دقيقة قبل الصلاة وحتى 5 دقائق بعدها).
+                  </p>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex-1 space-y-1">
+                        <span className="text-xs text-[#556960] dark:text-[#A9BEB4]">من الساعة</span>
+                        <select
+                          value={settings.dhikrActiveStartHour}
+                          onChange={(e) =>
+                            onUpdateReminderSettings({ dhikrActiveStartHour: Number(e.target.value) })
+                          }
+                          className="min-h-[42px] w-full rounded-xl border border-[#D8CEB8] bg-transparent px-2.5 text-xs font-semibold dark:border-[#234136]"
+                        >
+                          {Array.from({ length: 24 }, (_, h) => (
+                            <option key={h} value={h} className="dark:bg-[#10231C]">
+                              {formatTimeArabic12h(h, settings.dhikrActiveStartMinute ?? 0)}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={settings.dhikrActiveStartMinute ?? 0}
+                          onChange={(e) =>
+                            onUpdateReminderSettings({ dhikrActiveStartMinute: Number(e.target.value) })
+                          }
+                          aria-label="دقيقة البداية"
+                          className="min-h-[34px] w-full rounded-lg border border-[#E2DAC7] bg-transparent px-2 text-xs dark:border-[#234136]"
+                        >
+                          {[0, 15, 30, 45].map((m) => (
+                            <option key={m} value={m} className="dark:bg-[#10231C]">
+                              دقيقة :{String(m).padStart(2, '0')}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex-1 space-y-1">
+                        <span className="text-xs text-[#556960] dark:text-[#A9BEB4]">إلى الساعة</span>
+                        <select
+                          value={settings.dhikrActiveEndHour}
+                          onChange={(e) =>
+                            onUpdateReminderSettings({ dhikrActiveEndHour: Number(e.target.value) })
+                          }
+                          className="min-h-[42px] w-full rounded-xl border border-[#D8CEB8] bg-transparent px-2.5 text-xs font-semibold dark:border-[#234136]"
+                        >
+                          {Array.from({ length: 24 }, (_, h) => (
+                            <option key={h} value={h} className="dark:bg-[#10231C]">
+                              {formatTimeArabic12h(h, settings.dhikrActiveEndMinute ?? 0)}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={settings.dhikrActiveEndMinute ?? 0}
+                          onChange={(e) =>
+                            onUpdateReminderSettings({ dhikrActiveEndMinute: Number(e.target.value) })
+                          }
+                          aria-label="دقيقة النهاية"
+                          className="min-h-[34px] w-full rounded-lg border border-[#E2DAC7] bg-transparent px-2 text-xs dark:border-[#234136]"
+                        >
+                          {[0, 15, 30, 45].map((m) => (
+                            <option key={m} value={m} className="dark:bg-[#10231C]">
+                              دقيقة :{String(m).padStart(2, '0')}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-[#556960] dark:text-[#A9BEB4]">
+                      النافذة الحالية: من{' '}
+                      <strong className="text-[#0B3D2E] dark:text-[#34B288]">
+                        {formatTimeArabic12h(
+                          settings.dhikrActiveStartHour,
+                          settings.dhikrActiveStartMinute ?? 0
+                        )}
+                      </strong>{' '}
+                      إلى{' '}
+                      <strong className="text-[#0B3D2E] dark:text-[#34B288]">
+                        {formatTimeArabic12h(
+                          settings.dhikrActiveEndHour,
+                          settings.dhikrActiveEndMinute ?? 0
+                        )}
+                      </strong>
+                      {settings.dhikrActiveStartHour * 60 + (settings.dhikrActiveStartMinute ?? 0) >
+                      settings.dhikrActiveEndHour * 60 + (settings.dhikrActiveEndMinute ?? 0)
+                        ? ' (تعبر منتصف الليل).'
+                        : '.'}
+                    </p>
+                  </>
+                )}
               </div>
 
               <div className="flex flex-col justify-between gap-3">

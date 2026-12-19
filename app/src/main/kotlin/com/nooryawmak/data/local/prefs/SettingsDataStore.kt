@@ -36,8 +36,12 @@ data class AppSettings(
     val calculationMethodId: String = CalculationMethod.EGYPTIAN.id,
     val dhikrRemindersEnabled: Boolean = true,
     val dhikrIntervalMinutes: Int = 15,
+    val dhikrActive24Hours: Boolean = false,
     val dhikrActiveStartHour: Int = 6,
+    val dhikrActiveStartMinute: Int = 0,
     val dhikrActiveEndHour: Int = 22,
+    val dhikrActiveEndMinute: Int = 0,
+    val nextDhikrTriggerEpochMs: Long = 0L,
     val dhikrRandomMode: Boolean = true,
     val lastDhikrIdShown: String = "",
     val dhikrSoundMode: NotificationSoundMode = NotificationSoundMode.AUDIO,
@@ -56,7 +60,11 @@ data class AppSettings(
     val weeklyCreatorDuaMinute: Int = 0,
     val weeklyCreatorDuaSoundMode: NotificationSoundMode = NotificationSoundMode.AUDIO,
     val lastWeeklyCreatorDuaSentEpochWeek: Long = -1L,
-    val duaSoundMode: NotificationSoundMode = NotificationSoundMode.AUDIO
+    val duaSoundMode: NotificationSoundMode = NotificationSoundMode.AUDIO,
+    val lockScreenCardEnabled: Boolean = true,
+    val lockScreenFullScreenEnabled: Boolean = false,
+    val lockScreenContentMode: String = "both", // "both", "quran", "dhikr"
+    val lastLockScreenItemId: String = ""
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -74,8 +82,12 @@ class SettingsDataStore(private val context: Context) {
 
         val DHIKR_ENABLED = booleanPreferencesKey("dhikr_enabled")
         val DHIKR_INTERVAL = intPreferencesKey("dhikr_interval")
+        val DHIKR_ACTIVE_24H = booleanPreferencesKey("dhikr_active_24h")
         val DHIKR_START_HOUR = intPreferencesKey("dhikr_start_hour")
+        val DHIKR_START_MINUTE = intPreferencesKey("dhikr_start_minute")
         val DHIKR_END_HOUR = intPreferencesKey("dhikr_end_hour")
+        val DHIKR_END_MINUTE = intPreferencesKey("dhikr_end_minute")
+        val DHIKR_NEXT_TRIGGER_MS = longPreferencesKey("dhikr_next_trigger_ms")
         val DHIKR_RANDOM = booleanPreferencesKey("dhikr_random")
         val LAST_DHIKR_ID = stringPreferencesKey("last_dhikr_id")
         val DHIKR_SOUND = stringPreferencesKey("dhikr_sound")
@@ -101,6 +113,11 @@ class SettingsDataStore(private val context: Context) {
         val WEEKLY_CREATOR_SOUND = stringPreferencesKey("weekly_creator_sound")
         val WEEKLY_CREATOR_LAST_WEEK = longPreferencesKey("weekly_creator_last_week")
         val DUA_SOUND = stringPreferencesKey("dua_sound")
+
+        val LOCK_SCREEN_ENABLED = booleanPreferencesKey("lock_screen_enabled")
+        val LOCK_SCREEN_FULLSCREEN = booleanPreferencesKey("lock_screen_fullscreen")
+        val LOCK_SCREEN_MODE = stringPreferencesKey("lock_screen_mode")
+        val LOCK_SCREEN_LAST_ID = stringPreferencesKey("lock_screen_last_id")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -116,8 +133,12 @@ class SettingsDataStore(private val context: Context) {
             calculationMethodId = prefs[Keys.CALC_METHOD] ?: CalculationMethod.EGYPTIAN.id,
             dhikrRemindersEnabled = prefs[Keys.DHIKR_ENABLED] ?: true,
             dhikrIntervalMinutes = (prefs[Keys.DHIKR_INTERVAL] ?: 15).coerceIn(1, 60),
-            dhikrActiveStartHour = prefs[Keys.DHIKR_START_HOUR] ?: 6,
-            dhikrActiveEndHour = prefs[Keys.DHIKR_END_HOUR] ?: 22,
+            dhikrActive24Hours = prefs[Keys.DHIKR_ACTIVE_24H] ?: false,
+            dhikrActiveStartHour = (prefs[Keys.DHIKR_START_HOUR] ?: 6).coerceIn(0, 23),
+            dhikrActiveStartMinute = (prefs[Keys.DHIKR_START_MINUTE] ?: 0).coerceIn(0, 59),
+            dhikrActiveEndHour = (prefs[Keys.DHIKR_END_HOUR] ?: 22).coerceIn(0, 23),
+            dhikrActiveEndMinute = (prefs[Keys.DHIKR_END_MINUTE] ?: 0).coerceIn(0, 59),
+            nextDhikrTriggerEpochMs = prefs[Keys.DHIKR_NEXT_TRIGGER_MS] ?: 0L,
             dhikrRandomMode = prefs[Keys.DHIKR_RANDOM] ?: true,
             lastDhikrIdShown = prefs[Keys.LAST_DHIKR_ID] ?: "",
             dhikrSoundMode = parseSound(prefs[Keys.DHIKR_SOUND]),
@@ -141,7 +162,11 @@ class SettingsDataStore(private val context: Context) {
             weeklyCreatorDuaMinute = prefs[Keys.WEEKLY_CREATOR_MINUTE] ?: 0,
             weeklyCreatorDuaSoundMode = parseSound(prefs[Keys.WEEKLY_CREATOR_SOUND]),
             lastWeeklyCreatorDuaSentEpochWeek = prefs[Keys.WEEKLY_CREATOR_LAST_WEEK] ?: -1L,
-            duaSoundMode = parseSound(prefs[Keys.DUA_SOUND])
+            duaSoundMode = parseSound(prefs[Keys.DUA_SOUND]),
+            lockScreenCardEnabled = prefs[Keys.LOCK_SCREEN_ENABLED] ?: true,
+            lockScreenFullScreenEnabled = prefs[Keys.LOCK_SCREEN_FULLSCREEN] ?: false,
+            lockScreenContentMode = parseLockMode(prefs[Keys.LOCK_SCREEN_MODE]),
+            lastLockScreenItemId = prefs[Keys.LOCK_SCREEN_LAST_ID] ?: ""
         )
     }
 
@@ -165,8 +190,12 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.CALC_METHOD] = s.calculationMethodId
             prefs[Keys.DHIKR_ENABLED] = s.dhikrRemindersEnabled
             prefs[Keys.DHIKR_INTERVAL] = s.dhikrIntervalMinutes.coerceIn(1, 60)
+            prefs[Keys.DHIKR_ACTIVE_24H] = s.dhikrActive24Hours
             prefs[Keys.DHIKR_START_HOUR] = s.dhikrActiveStartHour.coerceIn(0, 23)
+            prefs[Keys.DHIKR_START_MINUTE] = s.dhikrActiveStartMinute.coerceIn(0, 59)
             prefs[Keys.DHIKR_END_HOUR] = s.dhikrActiveEndHour.coerceIn(0, 23)
+            prefs[Keys.DHIKR_END_MINUTE] = s.dhikrActiveEndMinute.coerceIn(0, 59)
+            prefs[Keys.DHIKR_NEXT_TRIGGER_MS] = s.nextDhikrTriggerEpochMs
             prefs[Keys.DHIKR_RANDOM] = s.dhikrRandomMode
             prefs[Keys.LAST_DHIKR_ID] = s.lastDhikrIdShown
             prefs[Keys.DHIKR_SOUND] = s.dhikrSoundMode.name
@@ -189,6 +218,10 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.WEEKLY_CREATOR_SOUND] = s.weeklyCreatorDuaSoundMode.name
             prefs[Keys.WEEKLY_CREATOR_LAST_WEEK] = s.lastWeeklyCreatorDuaSentEpochWeek
             prefs[Keys.DUA_SOUND] = s.duaSoundMode.name
+            prefs[Keys.LOCK_SCREEN_ENABLED] = s.lockScreenCardEnabled
+            prefs[Keys.LOCK_SCREEN_FULLSCREEN] = s.lockScreenFullScreenEnabled
+            prefs[Keys.LOCK_SCREEN_MODE] = parseLockMode(s.lockScreenContentMode)
+            prefs[Keys.LOCK_SCREEN_LAST_ID] = s.lastLockScreenItemId
         }
     }
 
@@ -203,5 +236,12 @@ class SettingsDataStore(private val context: Context) {
     private fun parsePrayerMode(raw: String?): PrayerNotificationMode {
         return PrayerNotificationMode.entries.firstOrNull { it.name == raw }
             ?: PrayerNotificationMode.NORMAL_SOUND
+    }
+
+    private fun parseLockMode(raw: String?): String {
+        return when (raw) {
+            "quran", "dhikr", "both" -> raw
+            else -> "both"
+        }
     }
 }

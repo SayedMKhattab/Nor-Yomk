@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.nooryawmak.MainActivity
 import com.nooryawmak.data.local.db.NoorDatabase
 import com.nooryawmak.data.local.prefs.AppSettings
 import com.nooryawmak.data.local.prefs.SettingsDataStore
@@ -17,6 +18,7 @@ import com.nooryawmak.domain.prayer.PrayerTimeCalculator
 import com.nooryawmak.domain.prayer.QiyamTimeValidator
 import kotlinx.coroutines.runBlocking
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -26,6 +28,7 @@ import java.time.temporal.TemporalAdjusters
 object NoorSchedulers {
 
     private const val REQ_ADHAN_BASE = 1000
+    private const val REQ_ADHAN_TEST = 1099
     private const val REQ_DHIKR = 2001
     private const val REQ_QIYAM = 3001
     private const val REQ_QURAN = 4001
@@ -34,6 +37,7 @@ object NoorSchedulers {
     const val EXTRA_PRAYER_ID = "extra_prayer_id"
     const val EXTRA_PRAYER_MODE = "extra_prayer_mode"
     const val EXTRA_AUDIO_FILE = "extra_audio_file"
+    const val EXTRA_IS_TEST = "extra_is_test"
 
     fun resolveZone(settings: AppSettings): ZoneId {
         return runCatching { ZoneId.of(settings.timeZoneId) }.getOrDefault(ZoneId.systemDefault())
@@ -43,13 +47,34 @@ object NoorSchedulers {
         val prefs = SettingsDataStore(context)
         val db = NoorDatabase.getInstance(context)
         val settings = runBlocking { prefs.getSnapshot() }
-        val schedule = getOrCalculateSchedule(context, db, settings, LocalDate.now())
+        val zone = resolveZone(settings)
+        val schedule = getOrCalculateSchedule(context, db, settings, LocalDate.now(zone))
 
         scheduleAllPrayers(context, db, settings, schedule)
         scheduleNextDhikrReminder(context, settings)
         scheduleQiyam(context, settings, schedule)
         scheduleDailyQuranVerse(context, settings)
         scheduleWeeklyCreatorDua(context, settings)
+    }
+
+    fun ensureAlarmsHealthy(context: Context) {
+        val prefs = SettingsDataStore(context)
+        val db = NoorDatabase.getInstance(context)
+        val settings = runBlocking { prefs.getSnapshot() }
+        val zone = resolveZone(settings)
+        val schedule = getOrCalculateSchedule(context, db, settings, LocalDate.now(zone))
+
+        // Always keep prayer alarms fresh against exact-alarm permission changes or DST/timezone drift
+        scheduleAllPrayers(context, db, settings, schedule)
+
+        if (settings.dhikrRemindersEnabled) {
+            val nowMs = System.currentTimeMillis()
+            val nextMs = settings.nextDhikrTriggerEpochMs
+            // Reschedule immediately if missing or overdue (e.g., killed by OEM battery manager)
+            if (nextMs <= nowMs - 30_000L) {
+                scheduleNextDhikrReminder(context, settings)
+            }
+        }
     }
 
     fun getOrCalculateSchedule(
@@ -124,6 +149,7 @@ object NoorSchedulers {
                 putExtra(EXTRA_PRAYER_ID, prayer.id)
                 putExtra(EXTRA_PRAYER_MODE, mode.name)
                 putExtra(EXTRA_AUDIO_FILE, audioFile)
+                putExtra(EXTRA_IS_TEST, false)
             }
             val pi = PendingIntent.getBroadcast(
                 context,
@@ -149,12 +175,38 @@ object NoorSchedulers {
                 triggerTime = tomorrow.atTime(tomorrowMins / 60, tomorrowMins % 60).atZone(zone)
             }
 
-            setExactAlarmCompat(alarmManager, triggerTime.toInstant().toEpochMilli(), pi)
+            setAlarmClockCompat(context, alarmManager, triggerTime.toInstant().toEpochMilli(), pi)
         }
     }
 
-    fun scheduleNextDhikrReminder(context: Context, settings: AppSettings) {
+    fun scheduleTestAdhanInSeconds(
+        context: Context,
+        prayer: PrayerName = PrayerName.FAJR,
+        audioFile: String = prayer.defaultAdhanFile,
+        delaySeconds: Int = 10
+    ): Long {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val triggerAt = System.currentTimeMillis() + delaySeconds.coerceIn(5, 60) * 1000L
+        val intent = Intent(context, AdhanAlarmReceiver::class.java).apply {
+            putExtra(EXTRA_PRAYER_ID, prayer.id)
+            putExtra(EXTRA_PRAYER_MODE, PrayerNotificationMode.FULL_ADHAN.name)
+            putExtra(EXTRA_AUDIO_FILE, audioFile)
+            putExtra(EXTRA_IS_TEST, true)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            REQ_ADHAN_TEST,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pi)
+        setAlarmClockCompat(context, alarmManager, triggerAt, pi)
+        return triggerAt
+    }
+
+    fun scheduleNextDhikrReminder(context: Context, settings: AppSettings): Long {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val prefs = SettingsDataStore(context)
         val intent = Intent(context, DhikrAlarmReceiver::class.java)
         val pi = PendingIntent.getBroadcast(
             context,
@@ -164,7 +216,10 @@ object NoorSchedulers {
         )
         // Always cancel previous PendingIntent first to guarantee zero duplicate Dhikr alarms
         alarmManager.cancel(pi)
-        if (!settings.dhikrRemindersEnabled) return
+        if (!settings.dhikrRemindersEnabled) {
+            runBlocking { prefs.update { it.copy(nextDhikrTriggerEpochMs = 0L) } }
+            return 0L
+        }
 
         val db = NoorDatabase.getInstance(context)
         val zone = resolveZone(settings)
@@ -173,10 +228,24 @@ object NoorSchedulers {
             nowEpochMs = System.currentTimeMillis(),
             intervalMinutes = intervalMins,
             zone = zone,
-            scheduleProvider = { date -> getOrCalculateSchedule(context, db, settings, date) }
+            scheduleProvider = { date -> getOrCalculateSchedule(context, db, settings, date) },
+            activeWindowAdjuster = { candidateMs ->
+                val zdt = Instant.ofEpochMilli(candidateMs).atZone(zone)
+                val adjusted = DhikrReminderSelector.advanceToNextActiveWindow(
+                    candidate = zdt,
+                    startHour = settings.dhikrActiveStartHour,
+                    startMinute = settings.dhikrActiveStartMinute,
+                    endHour = settings.dhikrActiveEndHour,
+                    endMinute = settings.dhikrActiveEndMinute,
+                    is24Hours = settings.dhikrActive24Hours
+                )
+                adjusted.toInstant().toEpochMilli()
+            }
         )
 
         setExactAlarmCompat(alarmManager, nextPlan.triggerAtEpochMs, pi)
+        runBlocking { prefs.update { it.copy(nextDhikrTriggerEpochMs = nextPlan.triggerAtEpochMs) } }
+        return nextPlan.triggerAtEpochMs
     }
 
     fun scheduleQiyam(context: Context, settings: AppSettings, schedule: PrayerDaySchedule) {
@@ -202,7 +271,7 @@ object NoorSchedulers {
         if (!target.isAfter(now)) {
             target = target.plusDays(1)
         }
-        setExactAlarmCompat(alarmManager, target.toInstant().toEpochMilli(), pi)
+        setAlarmClockCompat(context, alarmManager, target.toInstant().toEpochMilli(), pi)
     }
 
     fun scheduleDailyQuranVerse(context: Context, settings: AppSettings) {
@@ -238,10 +307,13 @@ object NoorSchedulers {
         alarmManager.cancel(pi)
         if (!settings.weeklyCreatorDuaEnabled) return
 
-        val zone = ZoneId.systemDefault()
+        val zone = resolveZone(settings)
         val now = ZonedDateTime.now(zone)
         val desiredDay = DayOfWeek.of(settings.weeklyCreatorDuaDayOfWeek.coerceIn(1, 7))
-        val desiredTime = LocalTime.of(settings.weeklyCreatorDuaHour.coerceIn(0, 23), settings.weeklyCreatorDuaMinute.coerceIn(0, 59))
+        val desiredTime = LocalTime.of(
+            settings.weeklyCreatorDuaHour.coerceIn(0, 23),
+            settings.weeklyCreatorDuaMinute.coerceIn(0, 59)
+        )
         var nextTrigger = now.with(TemporalAdjusters.nextOrSame(desiredDay))
             .withHour(desiredTime.hour)
             .withMinute(desiredTime.minute)
@@ -253,11 +325,41 @@ object NoorSchedulers {
         setExactAlarmCompat(alarmManager, nextTrigger.toInstant().toEpochMilli(), pi)
     }
 
-    private fun setExactAlarmCompat(alarmManager: AlarmManager, triggerAtMillis: Long, pi: PendingIntent) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
-        } else {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+    private fun setAlarmClockCompat(
+        context: Context,
+        alarmManager: AlarmManager,
+        triggerAtMillis: Long,
+        pi: PendingIntent
+    ) {
+        val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+        if (canExact) {
+            val showIntent = PendingIntent.getActivity(
+                context,
+                REQ_ADHAN_BASE + 90,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val info = AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent)
+            val scheduled = runCatching {
+                alarmManager.setAlarmClock(info, pi)
+                true
+            }.getOrDefault(false)
+            if (scheduled) return
         }
+        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+    }
+
+    private fun setExactAlarmCompat(alarmManager: AlarmManager, triggerAtMillis: Long, pi: PendingIntent) {
+        val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+        if (canExact) {
+            val scheduled = runCatching {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+                true
+            }.getOrDefault(false)
+            if (scheduled) return
+        }
+        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
     }
 }

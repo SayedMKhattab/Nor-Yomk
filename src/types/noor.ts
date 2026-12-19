@@ -304,8 +304,11 @@ export interface NoorAppSettings {
   calculationMethodId: CalculationMethodId;
   dhikrRemindersEnabled: boolean;
   dhikrIntervalMinutes: number;
+  dhikrActive24Hours?: boolean;
   dhikrActiveStartHour: number;
+  dhikrActiveStartMinute?: number;
   dhikrActiveEndHour: number;
+  dhikrActiveEndMinute?: number;
   dhikrRandomMode: boolean;
   lastDhikrIdShown: string;
   dhikrSoundMode: NotificationSoundMode;
@@ -325,4 +328,6 @@ export interface NoorAppSettings {
   weeklyCreatorDuaSoundMode: NotificationSoundMode;
   lastWeeklyCreatorDuaWeekKey: string;
   duaSoundMode: NotificationSoundMode;
+  lockScreenCardEnabled?: boolean;
+  lockScreenContentMode?: 'both' | 'quran' | 'dhikr';
 }

@@ -42,8 +42,10 @@ import com.nooryawmak.data.seed.PostPrayerDhikrItem
 import com.nooryawmak.data.seed.PostPrayerKey
 import com.nooryawmak.domain.audio.AudioPlaybackState
 import com.nooryawmak.domain.audio.NoorAudioEngine
+import com.nooryawmak.domain.audio.NoorBackgroundAudioService
 import com.nooryawmak.domain.audio.TasbihTapSoundEngine
 import com.nooryawmak.domain.dhikr.DhikrReminderSelector
+import com.nooryawmak.domain.lockscreen.LockScreenContentService
 import com.nooryawmak.domain.location.LocationHelper
 import com.nooryawmak.domain.prayer.PrayerTimeCalculator
 import com.nooryawmak.domain.prayer.QiyamTimeValidator
@@ -128,6 +130,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
             _todaySchedule.value = repository.cacheMonthlyPrayerSchedule(snap)
             NoorSchedulers.rescheduleAll(appContext)
             NoorPrayerWidgetProvider.updateAll(appContext)
+            LockScreenContentService.syncWithSettings(appContext, snap.lockScreenCardEnabled)
         }
     }
 
@@ -601,22 +604,85 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         startHour: Int,
         endHour: Int,
         randomMode: Boolean,
-        soundMode: NotificationSoundMode
+        soundMode: NotificationSoundMode,
+        is24Hours: Boolean = settings.value.dhikrActive24Hours,
+        startMinute: Int = settings.value.dhikrActiveStartMinute,
+        endMinute: Int = settings.value.dhikrActiveEndMinute
     ) {
         viewModelScope.launch {
             val clamped = DhikrReminderSelector.clampInterval(intervalMinutes)
+            val safeStartH = startHour.coerceIn(0, 23)
+            val safeStartM = startMinute.coerceIn(0, 59)
+            val safeEndH = endHour.coerceIn(0, 23)
+            val safeEndM = endMinute.coerceIn(0, 59)
             prefs.update {
                 it.copy(
                     dhikrRemindersEnabled = enabled,
                     dhikrIntervalMinutes = clamped,
-                    dhikrActiveStartHour = startHour,
-                    dhikrActiveEndHour = endHour,
+                    dhikrActive24Hours = is24Hours,
+                    dhikrActiveStartHour = safeStartH,
+                    dhikrActiveStartMinute = safeStartM,
+                    dhikrActiveEndHour = safeEndH,
+                    dhikrActiveEndMinute = safeEndM,
                     dhikrRandomMode = randomMode,
                     dhikrSoundMode = soundMode
                 )
             }
-            NoorSchedulers.scheduleNextDhikrReminder(appContext, prefs.getSnapshot())
+            val nextMs = NoorSchedulers.scheduleNextDhikrReminder(appContext, prefs.getSnapshot())
+            if (enabled && nextMs > 0L) {
+                val windowDesc = if (is24Hours) {
+                    "طوال اليوم (24 ساعة)"
+                } else {
+                    "من ${DhikrReminderSelector.formatTimeArabic12h(safeStartH, safeStartM)} إلى ${DhikrReminderSelector.formatTimeArabic12h(safeEndH, safeEndM)}"
+                }
+                _statusMessage.value = "تم تحديث التذكير كل $clamped دقيقة ($windowDesc)."
+            }
         }
+    }
+
+    fun updateLockScreenSettings(
+        enabled: Boolean,
+        fullScreenEnabled: Boolean,
+        contentMode: String
+    ) {
+        viewModelScope.launch {
+            val safeMode = when (contentMode) {
+                "quran", "dhikr", "both" -> contentMode
+                else -> "both"
+            }
+            prefs.update {
+                it.copy(
+                    lockScreenCardEnabled = enabled,
+                    lockScreenFullScreenEnabled = fullScreenEnabled,
+                    lockScreenContentMode = safeMode
+                )
+            }
+            LockScreenContentService.syncWithSettings(appContext, enabled)
+            _statusMessage.value = if (enabled) {
+                "تم تفعيل بطاقة الآيات والأذكار على شاشة القفل — تتغير تلقائياً عند كل قفل وفتح."
+            } else {
+                "تم إيقاف بطاقة شاشة القفل."
+            }
+        }
+    }
+
+    fun scheduleTestAdhan(prayer: PrayerName = PrayerName.FAJR) {
+        viewModelScope.launch {
+            val pref = db.prayerPreferenceDao().getAllOnce().firstOrNull { it.prayerId == prayer.id }
+            val audioFile = pref?.audioFileName ?: prayer.defaultAdhanFile
+            NoorSchedulers.scheduleTestAdhanInSeconds(
+                context = appContext,
+                prayer = prayer,
+                audioFile = audioFile,
+                delaySeconds = 10
+            )
+            _statusMessage.value = "سيُشغَّل اختبار الأذان في الخلفية بعد 10 ثوانٍ — يمكنك قفل الشاشة للتجربة."
+        }
+    }
+
+    fun stopAllAudio() {
+        NoorBackgroundAudioService.stopPlayback(appContext)
+        audioEngine.stop()
     }
 
     fun sendTestDhikrNotification() {

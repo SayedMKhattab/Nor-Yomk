@@ -31,10 +31,7 @@ class DhikrScheduleWatchdogWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        val settings = SettingsDataStore(applicationContext).getSnapshot()
-        if (settings.dhikrRemindersEnabled) {
-            NoorSchedulers.scheduleNextDhikrReminder(applicationContext, settings)
-        }
+        NoorSchedulers.ensureAlarmsHealthy(applicationContext)
         return Result.success()
     }
 }
@@ -51,12 +48,13 @@ object NoorWorkManager {
             monthlyPrayerWork
         )
 
+        // Check every 15 minutes (WorkManager minimum) so OEM-killed Dhikr or Adhan alarms recover fast
         val watchdogWork = PeriodicWorkRequestBuilder<DhikrScheduleWatchdogWorker>(
-            6, TimeUnit.HOURS
+            15, TimeUnit.MINUTES
         ).build()
         wm.enqueueUniquePeriodicWork(
             "noor_dhikr_watchdog",
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             watchdogWork
         )
     }

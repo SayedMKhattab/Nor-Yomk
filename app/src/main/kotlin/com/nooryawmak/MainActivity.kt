@@ -64,6 +64,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -82,11 +83,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nooryawmak.data.local.prefs.NoorSkinsCatalog
 import com.nooryawmak.data.model.AudioCategory
 import com.nooryawmak.data.seed.PostPrayerKey
+import com.nooryawmak.domain.lockscreen.LockScreenContentService
+import com.nooryawmak.domain.scheduler.NoorSchedulers
 import com.nooryawmak.ui.NoorViewModel
 import com.nooryawmak.ui.components.PageCoverFrame
 import com.nooryawmak.ui.screens.CreatorSupportScreen
@@ -226,6 +232,18 @@ private fun NoorRootContent(
         if (alarmMissing || batteryRestricted) {
             showSpecialPermissionsDialog = true
         }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, settings.lockScreenCardEnabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                NoorSchedulers.ensureAlarmsHealthy(context)
+                LockScreenContentService.syncWithSettings(context, settings.lockScreenCardEnabled)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(activeTab) {
@@ -518,7 +536,7 @@ private fun NoorRootContent(
         floatingActionButton = {
             if (audioState.isPlaying) {
                 ExtendedFloatingActionButton(
-                    onClick = { viewModel.audioEngine.stop() },
+                    onClick = { viewModel.stopAllAudio() },
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = IvoryCanvas,
                     icon = { Icon(Icons.Rounded.Stop, contentDescription = null) },

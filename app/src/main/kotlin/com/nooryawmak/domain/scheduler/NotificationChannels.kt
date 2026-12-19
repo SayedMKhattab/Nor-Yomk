@@ -36,6 +36,7 @@ object NotificationChannels {
 
     // Silent-sound channels used when NoorAudioEngine handles full audio playback (never overlaps default ringtone)
     const val CHANNEL_ADHAN_ENGINE_V2 = "noor_adhan_engine_v2"
+    const val CHANNEL_ADHAN_RAW_FALLBACK_V2 = "noor_adhan_raw_fallback_v2"
     const val CHANNEL_ADHAN_NORMAL_V2 = "noor_adhan_normal_v2"
     const val CHANNEL_ADHAN_SILENT_V2 = "noor_adhan_silent_v2"
 
@@ -49,6 +50,7 @@ object NotificationChannels {
     const val CHANNEL_QURAN_SILENT_V2 = "noor_quran_silent_v2"
 
     const val CHANNEL_WEEKLY_CREATOR_ENGINE_V2 = "noor_weekly_creator_engine_v2"
+    const val CHANNEL_LOCK_SCREEN_CARD_V1 = "noor_lock_screen_card_v1"
 
     val dhikrCustomChannels: List<DhikrRawAudioChannel> = listOf(
         DhikrRawAudioChannel(
@@ -158,6 +160,11 @@ object NotificationChannels {
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
 
+        val alarmAudioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+
         val staticChannels = listOf(
             NotificationChannel(
                 CHANNEL_ADHAN_ENGINE_V2,
@@ -167,6 +174,18 @@ object NotificationChannels {
                 description = "إشعارات مواقيت الصلاة مع تشغيل الأذان الكامل دون تداخل مع نغمة النظام"
                 setSound(null, null)
                 enableVibration(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            },
+            NotificationChannel(
+                CHANNEL_ADHAN_RAW_FALLBACK_V2,
+                "مواقيت الصلاة (أذان احتياطي)",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "قناة احتياطية لصوت الأذان عند تقييد التشغيل في الخلفية من النظام"
+                setSound(rawSoundUri(context, R.raw.adhan_main), alarmAudioAttributes)
+                enableVibration(true)
+                setBypassDnd(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             },
             NotificationChannel(
                 CHANNEL_ADHAN_NORMAL_V2,
@@ -244,6 +263,17 @@ object NotificationChannels {
             ).apply {
                 description = "تذكير أسبوعي مستقل للدعاء لصانع التطبيق وأهله دون نغمة افتراضية متداخلة"
                 setSound(null, null)
+            },
+            NotificationChannel(
+                CHANNEL_LOCK_SCREEN_CARD_V1,
+                "آية وذكر شاشة القفل",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "بطاقة هادئة تعرض آية قرآنية أو ذكراً يتغير تلقائياً مع قفل وفتح الشاشة"
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
         )
 

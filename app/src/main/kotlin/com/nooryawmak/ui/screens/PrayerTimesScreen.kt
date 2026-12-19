@@ -1,5 +1,12 @@
 package com.nooryawmak.ui.screens
 
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +25,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,8 +33,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nooryawmak.data.model.AudioAvailability
 import com.nooryawmak.data.model.AudioCategory
@@ -36,8 +48,10 @@ import com.nooryawmak.data.seed.IslamicContentSeed
 import com.nooryawmak.data.seed.PostPrayerKey
 import com.nooryawmak.domain.prayer.PrayerTimeCalculator
 import com.nooryawmak.domain.prayer.QiyamTimeValidator
+import com.nooryawmak.requestIgnoreBatteryOptimizationsForApp
 import com.nooryawmak.ui.NoorViewModel
 import com.nooryawmak.ui.theme.NoorSurfaceCard
+import com.nooryawmak.ui.theme.SoftGold
 
 @Composable
 fun PrayerTimesScreen(
@@ -48,6 +62,29 @@ fun PrayerTimesScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val prayerPrefs by viewModel.prayerPreferences.collectAsStateWithLifecycle()
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+
+    var canExactAlarms by remember {
+        mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms())
+    }
+    var batteryUnrestricted by remember {
+        mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName))
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                canExactAlarms = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+                batteryUnrestricted = powerManager.isIgnoringBatteryOptimizations(context.packageName)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var showCityMenu by remember { mutableStateOf(false) }
 
@@ -73,9 +110,66 @@ fun PrayerTimesScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("جاري تشغيل ${audioState.activeTitle}", style = MaterialTheme.typography.titleMedium)
-                        Button(onClick = { viewModel.audioEngine.stop() }) {
+                        Button(onClick = { viewModel.stopAllAudio() }) {
                             Text("إيقاف الأذان")
                         }
+                    }
+                }
+            }
+        }
+
+        // Adhan Background Reliability & 10-second Lock-Screen Test Card
+        item {
+            Spacer(modifier = Modifier.height(6.dp))
+            NoorSurfaceCard(
+                containerColor = if (!canExactAlarms || !batteryUnrestricted) {
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                },
+                borderColor = if (!canExactAlarms || !batteryUnrestricted) SoftGold.copy(alpha = 0.6f)
+                else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "حالة تشغيل الأذان في الخلفية",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "• المنبه الدقيق: ${if (canExactAlarms) "مفعل ✓" else "يحتاج تفعيل !"}\n• توفير البطارية: ${if (batteryUnrestricted) "غير مقيد ✓" else "مقيد (قد يؤخر الأذان)"}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (!canExactAlarms && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        Button(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                            Uri.parse("package:${context.packageName}")
+                                        )
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("تفعيل إذن المنبه الدقيق الآن")
+                        }
+                    }
+                    if (!batteryUnrestricted) {
+                        OutlinedButton(
+                            onClick = { requestIgnoreBatteryOptimizationsForApp(context) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("استثناء التطبيق من تحسين البطارية")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.scheduleTestAdhan(PrayerName.FAJR) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("اختبار الأذان في الخلفية (بعد 10 ثوانٍ)")
                     }
                 }
             }
@@ -141,7 +235,7 @@ fun PrayerTimesScreen(
                                 audioState.activeCategory == AudioCategory.ADHAN &&
                                 audioState.activeTitle == "أذان ${prayer.arabicName}"
                             if (isThisPlaying) {
-                                Button(onClick = { viewModel.audioEngine.stop() }) {
+                                Button(onClick = { viewModel.stopAllAudio() }) {
                                     Text("إيقاف الأذان")
                                 }
                             } else {

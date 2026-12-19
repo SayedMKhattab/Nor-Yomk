@@ -26,10 +26,14 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -59,11 +63,14 @@ import com.nooryawmak.data.model.AudioAvailability
 import com.nooryawmak.data.model.AudioCategory
 import com.nooryawmak.data.seed.PostPrayerAdhkarCatalog
 import com.nooryawmak.data.seed.PostPrayerKey
+import com.nooryawmak.domain.dhikr.DhikrReminderSelector
 import com.nooryawmak.ui.NoorViewModel
 import com.nooryawmak.ui.components.TasbihRosaryCard
 import com.nooryawmak.ui.theme.NoorSurfaceCard
 import com.nooryawmak.ui.theme.QuranicFontFamily
 import com.nooryawmak.ui.theme.SoftGold
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.roundToInt
 
 @Composable
@@ -386,8 +393,36 @@ fun DhikrScreen(
                 }
             }
 
-            // Auto Random Dhikr Reminder Settings
+            // Auto Random Dhikr Reminder Settings (Interval + Active Hours / Sleep Window)
             item {
+                var showStartHourMenu by remember { mutableStateOf(false) }
+                var showEndHourMenu by remember { mutableStateOf(false) }
+                val minuteSteps = listOf(0, 15, 30, 45)
+
+                val nextTriggerText = remember(settings.nextDhikrTriggerEpochMs, settings.timeZoneId, settings.dhikrRemindersEnabled) {
+                    if (!settings.dhikrRemindersEnabled || settings.nextDhikrTriggerEpochMs <= 0L) {
+                        null
+                    } else {
+                        runCatching {
+                            val zone = runCatching { ZoneId.of(settings.timeZoneId) }.getOrDefault(ZoneId.systemDefault())
+                            val zdt = Instant.ofEpochMilli(settings.nextDhikrTriggerEpochMs).atZone(zone)
+                            DhikrReminderSelector.formatTimeArabic12h(zdt.hour, zdt.minute)
+                        }.getOrNull()
+                    }
+                }
+
+                val activeStartLabel = DhikrReminderSelector.formatTimeArabic12h(
+                    settings.dhikrActiveStartHour,
+                    settings.dhikrActiveStartMinute
+                )
+                val activeEndLabel = DhikrReminderSelector.formatTimeArabic12h(
+                    settings.dhikrActiveEndHour,
+                    settings.dhikrActiveEndMinute
+                )
+                val crossesMidnight = !settings.dhikrActive24Hours &&
+                    (settings.dhikrActiveStartHour * 60 + settings.dhikrActiveStartMinute) >
+                    (settings.dhikrActiveEndHour * 60 + settings.dhikrActiveEndMinute)
+
                 NoorSurfaceCard {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
@@ -395,7 +430,23 @@ fun DhikrScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("تذكير الذكر العشوائي التلقائي", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("تذكير الذكر العشوائي التلقائي", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                if (nextTriggerText != null) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                                        Text(
+                                            text = "التذكير القادم: $nextTriggerText",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
                             Switch(
                                 checked = settings.dhikrRemindersEnabled,
                                 onCheckedChange = { enabled ->
@@ -405,11 +456,15 @@ fun DhikrScreen(
                                         startHour = settings.dhikrActiveStartHour,
                                         endHour = settings.dhikrActiveEndHour,
                                         randomMode = settings.dhikrRandomMode,
-                                        soundMode = settings.dhikrSoundMode
+                                        soundMode = settings.dhikrSoundMode,
+                                        is24Hours = settings.dhikrActive24Hours,
+                                        startMinute = settings.dhikrActiveStartMinute,
+                                        endMinute = settings.dhikrActiveEndMinute
                                     )
                                 }
                             )
                         }
+
                         Text("الفاصل الزمني: كل ${intervalSlider.roundToInt()} دقيقة (من 1 إلى 60 دقيقة)")
                         Slider(
                             value = intervalSlider,
@@ -421,13 +476,186 @@ fun DhikrScreen(
                                     startHour = settings.dhikrActiveStartHour,
                                     endHour = settings.dhikrActiveEndHour,
                                     randomMode = settings.dhikrRandomMode,
-                                    soundMode = settings.dhikrSoundMode
+                                    soundMode = settings.dhikrSoundMode,
+                                    is24Hours = settings.dhikrActive24Hours,
+                                    startMinute = settings.dhikrActiveStartMinute,
+                                    endMinute = settings.dhikrActiveEndMinute
                                 )
                             },
                             valueRange = 1f..60f
                         )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        // Active Hours / Sleep Window Controls
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "تفعيل الأذكار طوال اليوم (24 ساعة)",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (settings.dhikrActive24Hours) {
+                                        "يعمل دون توقف ليلاً ونهاراً"
+                                    } else {
+                                        "يعمل حالياً من $activeStartLabel إلى $activeEndLabel"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.dhikrActive24Hours,
+                                onCheckedChange = { allDay ->
+                                    viewModel.updateDhikrReminderSettings(
+                                        enabled = settings.dhikrRemindersEnabled,
+                                        intervalMinutes = intervalSlider.roundToInt(),
+                                        startHour = settings.dhikrActiveStartHour,
+                                        endHour = settings.dhikrActiveEndHour,
+                                        randomMode = settings.dhikrRandomMode,
+                                        soundMode = settings.dhikrSoundMode,
+                                        is24Hours = allDay,
+                                        startMinute = settings.dhikrActiveStartMinute,
+                                        endMinute = settings.dhikrActiveEndMinute
+                                    )
+                                }
+                            )
+                        }
+
+                        if (!settings.dhikrActive24Hours) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                // Start Time Picker
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("من الساعة", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                    Box {
+                                        OutlinedButton(
+                                            onClick = { showStartHourMenu = true },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(activeStartLabel, maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold)
+                                        }
+                                        DropdownMenu(expanded = showStartHourMenu, onDismissRequest = { showStartHourMenu = false }) {
+                                            (0..23).forEach { h ->
+                                                DropdownMenuItem(
+                                                    text = { Text(DhikrReminderSelector.formatTimeArabic12h(h, settings.dhikrActiveStartMinute)) },
+                                                    onClick = {
+                                                        showStartHourMenu = false
+                                                        viewModel.updateDhikrReminderSettings(
+                                                            enabled = settings.dhikrRemindersEnabled,
+                                                            intervalMinutes = intervalSlider.roundToInt(),
+                                                            startHour = h,
+                                                            endHour = settings.dhikrActiveEndHour,
+                                                            randomMode = settings.dhikrRandomMode,
+                                                            soundMode = settings.dhikrSoundMode,
+                                                            is24Hours = false,
+                                                            startMinute = settings.dhikrActiveStartMinute,
+                                                            endMinute = settings.dhikrActiveEndMinute
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        minuteSteps.forEach { m ->
+                                            FilterChip(
+                                                selected = settings.dhikrActiveStartMinute == m,
+                                                onClick = {
+                                                    viewModel.updateDhikrReminderSettings(
+                                                        enabled = settings.dhikrRemindersEnabled,
+                                                        intervalMinutes = intervalSlider.roundToInt(),
+                                                        startHour = settings.dhikrActiveStartHour,
+                                                        endHour = settings.dhikrActiveEndHour,
+                                                        randomMode = settings.dhikrRandomMode,
+                                                        soundMode = settings.dhikrSoundMode,
+                                                        is24Hours = false,
+                                                        startMinute = m,
+                                                        endMinute = settings.dhikrActiveEndMinute
+                                                    )
+                                                },
+                                                label = { Text(":%02d".format(m), style = MaterialTheme.typography.labelSmall) }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // End Time Picker
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("إلى الساعة", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                    Box {
+                                        OutlinedButton(
+                                            onClick = { showEndHourMenu = true },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(activeEndLabel, maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold)
+                                        }
+                                        DropdownMenu(expanded = showEndHourMenu, onDismissRequest = { showEndHourMenu = false }) {
+                                            (0..23).forEach { h ->
+                                                DropdownMenuItem(
+                                                    text = { Text(DhikrReminderSelector.formatTimeArabic12h(h, settings.dhikrActiveEndMinute)) },
+                                                    onClick = {
+                                                        showEndHourMenu = false
+                                                        viewModel.updateDhikrReminderSettings(
+                                                            enabled = settings.dhikrRemindersEnabled,
+                                                            intervalMinutes = intervalSlider.roundToInt(),
+                                                            startHour = settings.dhikrActiveStartHour,
+                                                            endHour = h,
+                                                            randomMode = settings.dhikrRandomMode,
+                                                            soundMode = settings.dhikrSoundMode,
+                                                            is24Hours = false,
+                                                            startMinute = settings.dhikrActiveStartMinute,
+                                                            endMinute = settings.dhikrActiveEndMinute
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        minuteSteps.forEach { m ->
+                                            FilterChip(
+                                                selected = settings.dhikrActiveEndMinute == m,
+                                                onClick = {
+                                                    viewModel.updateDhikrReminderSettings(
+                                                        enabled = settings.dhikrRemindersEnabled,
+                                                        intervalMinutes = intervalSlider.roundToInt(),
+                                                        startHour = settings.dhikrActiveStartHour,
+                                                        endHour = settings.dhikrActiveEndHour,
+                                                        randomMode = settings.dhikrRandomMode,
+                                                        soundMode = settings.dhikrSoundMode,
+                                                        is24Hours = false,
+                                                        startMinute = settings.dhikrActiveStartMinute,
+                                                        endMinute = m
+                                                    )
+                                                },
+                                                label = { Text(":%02d".format(m), style = MaterialTheme.typography.labelSmall) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (crossesMidnight) {
+                                Text(
+                                    text = "ملاحظة: الفترة المختارة تعبر منتصف الليل (من $activeStartLabel حتى $activeEndLabel اليوم التالي).",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SoftGold
+                                )
+                            }
+                        }
+
                         Text(
-                            text = "يتوقف تذكير الأذكار التلقائي تلقائياً قبل كل صلاة مفروضة بدقيقة ولمدة 5 دقائق ثم يستأنف دون إرسال أي إشعارات متراكمة.",
+                            text = "يتوقف تذكير الأذكار تلقائياً قبل كل صلاة مفروضة بدقيقة ولمدة 5 دقائق ثم يستأنف بدقة دون تراكم.",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
