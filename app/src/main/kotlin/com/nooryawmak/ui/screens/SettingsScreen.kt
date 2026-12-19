@@ -36,7 +36,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -47,6 +49,7 @@ import com.nooryawmak.LockScreenCardActivity
 import com.nooryawmak.data.model.CalculationMethod
 import com.nooryawmak.data.model.IslamicConstants
 import com.nooryawmak.domain.dhikr.DhikrReminderSelector
+import com.nooryawmak.domain.lockscreen.LockScreenContentProvider
 import com.nooryawmak.openAppDetailsSettings
 import com.nooryawmak.requestIgnoreBatteryOptimizationsForApp
 import com.nooryawmak.ui.NoorViewModel
@@ -254,6 +257,31 @@ fun SettingsScreen(
                         ) {
                             Text("السماح بالظهور التلقائي فوق شاشة القفل")
                         }
+                    }
+
+                    val clipboard = LocalClipboardManager.current
+                    Text(
+                        text = "ملاحظة: أندرويد لا يسمح للتطبيقات بالكتابة مباشرةً داخل ساعة شاشة القفل الأصلية. الآن يتم تجهيز الآية الجديدة تلقائياً أثناء قفل الشاشة لتظهر فوراً بدون تأخير، ويمكنك أيضاً نسخ آية جاهزة ولصقها في «نص شاشة القفل» بإعدادات هاتفك.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedButton(
+                        onClick = {
+                            val nextItem = LockScreenContentProvider.getCurrentOrNextItem(
+                                context.applicationContext,
+                                advance = true
+                            )
+                            clipboard.setText(AnnotatedString("${nextItem.text} — ${nextItem.sourceAr}"))
+                            android.widget.Toast.makeText(
+                                context,
+                                "تم نسخ الآية — الصقها في: إعدادات الهاتف ← شاشة القفل ← نص شاشة القفل",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("نسخ آية/ذكر لشاشة القفل الأصلية")
                     }
 
                     Button(

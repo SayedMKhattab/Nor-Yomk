@@ -201,4 +201,19 @@ object LockScreenContentProvider {
         }
         return chosen
     }
+
+    fun getItemByIdOrCurrent(
+        context: Context,
+        itemId: String?
+    ): LockScreenCardItem {
+        val prefs = SettingsDataStore(context)
+        val settings = runBlocking { prefs.getSnapshot() }
+        val pool = loadPool(context, settings.lockScreenContentMode)
+        if (pool.isEmpty()) return curatedAyahs.first()
+        if (!itemId.isNullOrBlank()) {
+            pool.firstOrNull { it.id == itemId }?.let { return it }
+        }
+        val lastIdx = pool.indexOfFirst { it.id == settings.lastLockScreenItemId }
+        return if (lastIdx >= 0) pool[lastIdx] else pool.first()
+    }
 }

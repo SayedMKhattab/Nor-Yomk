@@ -1,6 +1,9 @@
 package com.nooryawmak
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -66,31 +69,88 @@ import java.util.Locale
 
 class LockScreenCardActivity : ComponentActivity() {
 
+    private var currentItemState by mutableStateOf<LockScreenCardItem?>(null)
+    private var unlockReceiverRegistered = false
+
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_USER_PRESENT) {
+                finish()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         configureLockScreenWindow()
+        registerUnlockReceiver()
 
-        val initialItem = LockScreenContentProvider.getCurrentOrNextItem(
-            applicationContext,
-            advance = false
-        )
+        currentItemState = resolveItemFromIntent(intent)
 
         setContent {
             NoorYawmakTheme(darkTheme = true, fontScale = 1.0f) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    val displayedItem = currentItemState ?: LockScreenContentProvider.curatedAyahs.first()
                     LockScreenPureTextOverlay(
-                        initialItem = initialItem,
+                        item = displayedItem,
                         onNextItem = {
-                            LockScreenContentProvider.getCurrentOrNextItem(
+                            val next = LockScreenContentProvider.getCurrentOrNextItem(
                                 applicationContext,
                                 advance = true
                             )
+                            currentItemState = next
                         },
                         onClose = { finish() }
                     )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        currentItemState = resolveItemFromIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val refreshed = resolveItemFromIntent(intent)
+        if (currentItemState?.id != refreshed.id) {
+            currentItemState = refreshed
+        }
+    }
+
+    override fun onDestroy() {
+        if (unlockReceiverRegistered) {
+            runCatching { unregisterReceiver(unlockReceiver) }
+            unlockReceiverRegistered = false
+        }
+        super.onDestroy()
+    }
+
+    private fun resolveItemFromIntent(srcIntent: Intent?): LockScreenCardItem {
+        val extraId = srcIntent?.getStringExtra(EXTRA_ITEM_ID)
+        val advanceIfMissing = srcIntent?.getBooleanExtra(EXTRA_FORCE_ADVANCE, false) == true
+        return if (!extraId.isNullOrBlank()) {
+            LockScreenContentProvider.getItemByIdOrCurrent(applicationContext, extraId)
+        } else {
+            LockScreenContentProvider.getCurrentOrNextItem(applicationContext, advance = advanceIfMissing)
+        }
+    }
+
+    private fun registerUnlockReceiver() {
+        if (unlockReceiverRegistered) return
+        val filter = IntentFilter(Intent.ACTION_USER_PRESENT)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(unlockReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(unlockReceiver, filter)
+            }
+            unlockReceiverRegistered = true
         }
     }
 
@@ -102,24 +162,23 @@ class LockScreenCardActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         }
-        // Pure transparent window showing user's real wallpaper untouched
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
     }
 
     companion object {
         const val EXTRA_ITEM_ID = "lock_screen_item_id"
+        const val EXTRA_FORCE_ADVANCE = "lock_screen_force_advance"
     }
 }
 
 @Composable
 private fun LockScreenPureTextOverlay(
-    initialItem: LockScreenCardItem,
-    onNextItem: () -> LockScreenCardItem,
+    item: LockScreenCardItem,
+    onNextItem: () -> Unit,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
-    var item by remember { mutableStateOf(initialItem) }
     var now by remember { mutableStateOf(LocalDateTime.now()) }
 
     LaunchedEffect(Unit) {
@@ -143,7 +202,6 @@ private fun LockScreenPureTextOverlay(
         )
     }
 
-    // 100% transparent — ZERO background, ZERO scrim, ZERO box, ZERO card
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -205,7 +263,7 @@ private fun LockScreenPureTextOverlay(
                 AnimatedContent(
                     targetState = item,
                     transitionSpec = {
-                        fadeIn(tween(260)) togetherWith fadeOut(tween(180))
+                        fadeIn(tween(220)) togetherWith fadeOut(tween(150))
                     },
                     label = "lock_screen_pure_text"
                 ) { current ->
@@ -245,7 +303,7 @@ private fun LockScreenPureTextOverlay(
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { item = onNextItem() }) {
+                TextButton(onClick = onNextItem) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = "تغيير",

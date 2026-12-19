@@ -39,31 +39,29 @@ class LockScreenContentService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {
-                    // Advance to a fresh Ayah/Dhikr silently while screen is off
+                    // Advance immediately AND pre-launch silently (setTurnScreenOn = false)
+                    // while the screen is dark so the fresh Ayah/Dhikr is ALREADY waiting
+                    // with zero delay the instant the user lights up the screen!
                     scope.launch {
-                        LockScreenContentProvider.getCurrentOrNextItem(
+                        val settings = SettingsDataStore(applicationContext).getSnapshot()
+                        val nextItem = LockScreenContentProvider.getCurrentOrNextItem(
                             applicationContext,
                             advance = true
                         )
+                        if (settings.lockScreenCardEnabled) {
+                            launchOverlay(nextItem.id)
+                        }
                     }
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     scope.launch {
                         val settings = SettingsDataStore(applicationContext).getSnapshot()
                         if (settings.lockScreenCardEnabled) {
-                            val item = LockScreenContentProvider.getCurrentOrNextItem(
+                            val currentItem = LockScreenContentProvider.getCurrentOrNextItem(
                                 applicationContext,
                                 advance = false
                             )
-                            val launch = Intent(applicationContext, LockScreenCardActivity::class.java).apply {
-                                addFlags(
-                                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                                        Intent.FLAG_ACTIVITY_SINGLE_TOP
-                                )
-                                putExtra(LockScreenCardActivity.EXTRA_ITEM_ID, item.id)
-                            }
-                            runCatching { startActivity(launch) }
+                            launchOverlay(currentItem.id)
                         }
                     }
                 }
@@ -77,6 +75,19 @@ class LockScreenContentService : Service() {
                 }
             }
         }
+    }
+
+    private fun launchOverlay(itemId: String) {
+        val launch = Intent(applicationContext, LockScreenCardActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION
+            )
+            putExtra(LockScreenCardActivity.EXTRA_ITEM_ID, itemId)
+        }
+        runCatching { startActivity(launch) }
     }
 
     override fun onCreate() {
