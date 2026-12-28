@@ -360,8 +360,18 @@ export default function App() {
   const triggerDhikrReminder = useCallback(
     (ignorePrayerPause = false) => {
       if (settings.dhikrSoundMode === 'disabled') return;
-      if (!ignorePrayerPause && isDhikrPausedAtEpoch(Date.now(), resolveScheduleForDate)) {
-        return;
+      if (!ignorePrayerPause) {
+        const priorityAudioPlaying =
+          audioState.isPlaying &&
+          (audioState.category === 'adhan' ||
+            audioState.fileName === MORNING_ADHKAR_AUDIO_FILE ||
+            audioState.fileName === EVENING_ADHKAR_AUDIO_FILE);
+        if (priorityAudioPlaying) {
+          return;
+        }
+        if (isDhikrPausedAtEpoch(Date.now(), resolveScheduleForDate)) {
+          return;
+        }
       }
 
       type ReminderCandidate = {
@@ -443,7 +453,11 @@ export default function App() {
     [
       adhkar,
       duas,
+      audioState.isPlaying,
+      audioState.category,
+      audioState.fileName,
       resolveScheduleForDate,
+      settings.dhikrRemindersEnabled,
       settings.dhikrRandomMode,
       settings.dhikrSoundMode,
       settings.lastDhikrIdShown,

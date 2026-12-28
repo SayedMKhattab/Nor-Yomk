@@ -153,6 +153,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                 if (settings.dhikrRemindersEnabled) {
                     NoorSchedulers.scheduleNextDhikrReminder(appContext, settings)
                 }
+                runCatching { NoorSchedulers.ensureAlarmsHealthy(appContext) }
             }
         }
     }
@@ -192,6 +193,12 @@ internal fun dispatchDhikrNotificationWithoutOverlap(
     notificationId: Int
 ) {
     if (soundMode == NotificationSoundMode.DISABLED) return
+    // Never interrupt active Morning/Evening Adhkar, Adhan, or Qiyam playback with a periodic Dhikr
+    if (!NoorBackgroundAudioService.isPriorityNotificationId(notificationId) &&
+        NoorBackgroundAudioService.isHighPriorityPlaybackActive(context)
+    ) {
+        return
+    }
     NotificationChannels.createAll(context)
     val engine = NoorAudioEngine.getInstance(context)
 
@@ -264,77 +271,83 @@ class DhikrAlarmReceiver : BroadcastReceiver() {
 
             if (!settings.dhikrRemindersEnabled) return@runReceiverWithWakeLock
 
-            val nowMs = System.currentTimeMillis()
-            // Centralized prayer pause gate: skip scheduled Dhikr delivery inside [P - 1m, P + 4m)
-            if (NoorSchedulers.isDhikrPausedByPrayer(appContext, settings, nowMs)) {
-                NoorSchedulers.scheduleNextDhikrReminder(appContext, settings)
-                return@runReceiverWithWakeLock
-            }
-
-            val nowTime = LocalTime.now(NoorSchedulers.resolveZone(settings))
-            val withinActiveWindow = DhikrReminderSelector.isWithinActiveWindow(
-                currentHour = nowTime.hour,
-                currentMinute = nowTime.minute,
-                startHour = settings.dhikrActiveStartHour,
-                startMinute = settings.dhikrActiveStartMinute,
-                endHour = settings.dhikrActiveEndHour,
-                endMinute = settings.dhikrActiveEndMinute,
-                is24Hours = settings.dhikrActive24Hours
-            )
-
-            if (withinActiveWindow) {
-                val engine = NoorAudioEngine.getInstance(appContext)
-                val dhikrPool = db.dhikrDao().getEnabledForReminderOnce()
-                val duaPool = db.duaDao().getAllOnce()
-                    .filter {
-                        engine.checkAvailability(AudioCategory.DUA, it.audioFileName) !=
-                            AudioAvailability.MISSING
-                    }
-
-                val combinedPool = buildList {
-                    dhikrPool.forEach { d ->
-                        add(
-                            DhikrEntityCompat(
-                                id = d.id,
-                                text = d.text,
-                                category = AudioCategory.DHIKR,
-                                audioFileName = d.audioFileName
-                            )
-                        )
-                    }
-                    duaPool.forEach { dua ->
-                        add(
-                            DhikrEntityCompat(
-                                id = dua.id,
-                                text = dua.text,
-                                category = AudioCategory.DUA,
-                                audioFileName = dua.audioFileName
-                            )
-                        )
-                    }
+            try {
+                val nowMs = System.currentTimeMillis()
+                // Never interrupt Morning/Evening Adhkar, Adhan, or Qiyam while playing
+                if (NoorBackgroundAudioService.isHighPriorityPlaybackActive(appContext)) {
+                    return@runReceiverWithWakeLock
+                }
+                // Centralized prayer pause gate: skip scheduled Dhikr delivery inside [P - 1m, P + 4m)
+                if (NoorSchedulers.isDhikrPausedByPrayer(appContext, settings, nowMs)) {
+                    return@runReceiverWithWakeLock
                 }
 
-                val chosen = selectRandomReminderCandidate(
-                    pool = combinedPool,
-                    lastShownId = settings.lastDhikrIdShown,
-                    randomMode = settings.dhikrRandomMode
+                val nowTime = LocalTime.now(NoorSchedulers.resolveZone(settings))
+                val withinActiveWindow = DhikrReminderSelector.isWithinActiveWindow(
+                    currentHour = nowTime.hour,
+                    currentMinute = nowTime.minute,
+                    startHour = settings.dhikrActiveStartHour,
+                    startMinute = settings.dhikrActiveStartMinute,
+                    endHour = settings.dhikrActiveEndHour,
+                    endMinute = settings.dhikrActiveEndMinute,
+                    is24Hours = settings.dhikrActive24Hours
                 )
 
-                if (chosen != null && settings.dhikrSoundMode != NotificationSoundMode.DISABLED) {
-                    prefs.update { it.copy(lastDhikrIdShown = chosen.id) }
-                    dispatchDhikrNotificationWithoutOverlap(
-                        context = appContext,
-                        title = "اذكر الله.. تطمئن روحك",
-                        bodyText = chosen.text,
-                        category = chosen.category,
-                        audioFileName = chosen.audioFileName,
-                        soundMode = settings.dhikrSoundMode,
-                        notificationId = 2001
-                    )
-                }
-            }
+                if (withinActiveWindow) {
+                    val engine = NoorAudioEngine.getInstance(appContext)
+                    val dhikrPool = db.dhikrDao().getEnabledForReminderOnce()
+                    val duaPool = db.duaDao().getAllOnce()
+                        .filter {
+                            engine.checkAvailability(AudioCategory.DUA, it.audioFileName) !=
+                                AudioAvailability.MISSING
+                        }
 
-            NoorSchedulers.scheduleNextDhikrReminder(appContext, settings)
+                    val combinedPool = buildList {
+                        dhikrPool.forEach { d ->
+                            add(
+                                DhikrEntityCompat(
+                                    id = d.id,
+                                    text = d.text,
+                                    category = AudioCategory.DHIKR,
+                                    audioFileName = d.audioFileName
+                                )
+                            )
+                        }
+                        duaPool.forEach { dua ->
+                            add(
+                                DhikrEntityCompat(
+                                    id = dua.id,
+                                    text = dua.text,
+                                    category = AudioCategory.DUA,
+                                    audioFileName = dua.audioFileName
+                                )
+                            )
+                        }
+                    }
+
+                    val chosen = selectRandomReminderCandidate(
+                        pool = combinedPool,
+                        lastShownId = settings.lastDhikrIdShown,
+                        randomMode = settings.dhikrRandomMode
+                    )
+
+                    if (chosen != null && settings.dhikrSoundMode != NotificationSoundMode.DISABLED) {
+                        prefs.update { it.copy(lastDhikrIdShown = chosen.id) }
+                        dispatchDhikrNotificationWithoutOverlap(
+                            context = appContext,
+                            title = "اذكر الله.. تطمئن روحك",
+                            bodyText = chosen.text,
+                            category = chosen.category,
+                            audioFileName = chosen.audioFileName,
+                            soundMode = settings.dhikrSoundMode,
+                            notificationId = 2001
+                        )
+                    }
+                }
+            } finally {
+                // Always reschedule the next Dhikr alarm even if delivery was skipped or errored
+                runCatching { NoorSchedulers.scheduleNextDhikrReminder(appContext, settings) }
+            }
         }
     }
 }
@@ -393,6 +406,7 @@ class QiyamAlarmReceiver : BroadcastReceiver() {
             val zone = NoorSchedulers.resolveZone(settings)
             val schedule = NoorSchedulers.getOrCalculateSchedule(appContext, db, settings, LocalDate.now(zone))
             NoorSchedulers.scheduleQiyam(appContext, settings, schedule)
+            runCatching { NoorSchedulers.ensureAlarmsHealthy(appContext) }
         }
     }
 }
@@ -426,6 +440,7 @@ class QuranDailyReceiver : BroadcastReceiver() {
             val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.notify(4001, notification)
             NoorSchedulers.scheduleDailyQuranVerse(appContext, settings)
+            runCatching { NoorSchedulers.ensureAlarmsHealthy(appContext) }
         }
     }
 }
@@ -556,7 +571,7 @@ class MorningEveningAdhkarReceiver : BroadcastReceiver() {
                     notificationId = notifId,
                     useAlarmUsage = false,
                     stopLabel = "إيقاف الأذكار",
-                    wakeLockMs = 10 * 60_000L
+                    wakeLockMs = 12 * 60_000L
                 )
             }
 
@@ -580,6 +595,7 @@ class MorningEveningAdhkarReceiver : BroadcastReceiver() {
             }
 
             NoorSchedulers.scheduleMorningEveningAdhkar(appContext, settings)
+            runCatching { NoorSchedulers.ensureAlarmsHealthy(appContext) }
         }
     }
 }

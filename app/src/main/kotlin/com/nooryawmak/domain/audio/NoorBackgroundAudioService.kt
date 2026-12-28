@@ -68,6 +68,14 @@ class NoorBackgroundAudioService : Service() {
         val body = intent.getStringExtra(EXTRA_BODY).orEmpty()
         val channelId = intent.getStringExtra(EXTRA_CHANNEL_ID) ?: NotificationChannels.CHANNEL_ADHAN_ENGINE_V2
         val notifId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, DEFAULT_NOTIFICATION_ID)
+        val incomingIsPriority = isPriorityNotificationId(notifId)
+
+        // Never allow periodic or test Dhikr to interrupt Adhan, Qiyam, or Morning/Evening Adhkar
+        if (!incomingIsPriority && isHighPriorityPlaybackActive(applicationContext)) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
         val useAlarmUsage = intent.getBooleanExtra(EXTRA_USE_ALARM_USAGE, category == AudioCategory.ADHAN)
         val stopLabel = intent.getStringExtra(EXTRA_STOP_LABEL) ?: if (category == AudioCategory.ADHAN) "إيقاف الأذان" else "إيقاف الصوت"
         val highPriority = useAlarmUsage || category == AudioCategory.ADHAN || category == AudioCategory.DHIKR
@@ -76,6 +84,13 @@ class NoorBackgroundAudioService : Service() {
         currentBody = body
         currentChannelId = channelId
         currentHighPriority = highPriority
+
+        if (incomingIsPriority) {
+            val defaultDur = if (category == AudioCategory.ADHAN) 5 * 60_000L else 12 * 60_000L
+            val extraMs = intent.getLongExtra(EXTRA_WAKELOCK_MS, 0L)
+            val protectMs = if (extraMs > 0L) extraMs else defaultDur
+            markPriorityPlaybackActive(applicationContext, notifId, protectMs)
+        }
 
         val notification = buildForegroundNotification(
             channelId = channelId,
@@ -105,6 +120,9 @@ class NoorBackgroundAudioService : Service() {
         val engine = NoorAudioEngine.getInstance(applicationContext)
         val (_, uri) = engine.resolveAudioSource(category, fileName)
         if (uri == null) {
+            if (isPriorityNotificationId(notifId)) {
+                clearPriorityPlaybackActive(applicationContext)
+            }
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             stopSelf(startId)
             return START_NOT_STICKY
@@ -351,6 +369,9 @@ class NoorBackgroundAudioService : Service() {
     }
 
     private fun releasePlayerAndFocus() {
+        if (isPriorityNotificationId(currentNotificationId) || activePriorityNotifId == currentNotificationId) {
+            clearPriorityPlaybackActive(applicationContext)
+        }
         releaseEnhancer()
         runCatching {
             player?.stop()
@@ -371,6 +392,52 @@ class NoorBackgroundAudioService : Service() {
 
     companion object {
         private const val DEFAULT_NOTIFICATION_ID = 1099
+        private const val PREFS_NAME = "noor_bg_audio_priority_prefs"
+        private const val KEY_PRIORITY_BUSY_UNTIL_MS = "priority_busy_until_ms"
+
+        @Volatile
+        private var isPriorityPlaying: Boolean = false
+
+        @Volatile
+        private var activePriorityNotifId: Int = -1
+
+        fun isPriorityNotificationId(notifId: Int): Boolean {
+            // Adhan (1000..1099), Qiyam (3001), Morning Adhkar (6001), Evening Adhkar (6002)
+            return notifId in 1000..1099 || notifId == 3001 || notifId == 6001 || notifId == 6002
+        }
+
+        private fun markPriorityPlaybackActive(context: Context, notifId: Int, durationMs: Long) {
+            isPriorityPlaying = true
+            activePriorityNotifId = notifId
+            val untilMs = System.currentTimeMillis() + durationMs.coerceIn(30_000L, 20 * 60_000L)
+            runCatching {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putLong(KEY_PRIORITY_BUSY_UNTIL_MS, untilMs)
+                    .apply()
+            }
+        }
+
+        private fun clearPriorityPlaybackActive(context: Context) {
+            isPriorityPlaying = false
+            activePriorityNotifId = -1
+            runCatching {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putLong(KEY_PRIORITY_BUSY_UNTIL_MS, 0L)
+                    .apply()
+            }
+        }
+
+        fun isHighPriorityPlaybackActive(context: Context): Boolean {
+            if (isPriorityPlaying) return true
+            val busyUntil = runCatching {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .getLong(KEY_PRIORITY_BUSY_UNTIL_MS, 0L)
+            }.getOrDefault(0L)
+            return busyUntil > System.currentTimeMillis()
+        }
+
         const val ACTION_PLAY = "com.nooryawmak.action.BG_AUDIO_PLAY"
         const val ACTION_STOP = "com.nooryawmak.action.BG_AUDIO_STOP"
 

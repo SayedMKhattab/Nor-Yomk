@@ -75,10 +75,13 @@ object NoorSchedulers {
             val nowMs = System.currentTimeMillis()
             val nextMs = settings.nextDhikrTriggerEpochMs
             // Reschedule immediately if missing or overdue (e.g., killed by OEM battery manager)
-            if (nextMs <= nowMs - 30_000L) {
+            if (nextMs <= nowMs) {
                 scheduleNextDhikrReminder(context, settings)
             }
         }
+        scheduleQiyam(context, settings, schedule)
+        scheduleDailyQuranVerse(context, settings)
+        scheduleWeeklyCreatorDua(context, settings)
         scheduleMorningEveningAdhkar(context, settings)
     }
 
@@ -248,7 +251,9 @@ object NoorSchedulers {
             }
         )
 
-        setExactAlarmCompat(alarmManager, nextPlan.triggerAtEpochMs, pi)
+        // Use AlarmClock scheduling so Dhikr reminders fire reliably with the screen OFF
+        // even during deep Doze or aggressive OEM battery optimization (Oppo/Realme/Xiaomi/Samsung).
+        setAlarmClockCompat(context, alarmManager, nextPlan.triggerAtEpochMs, pi)
         runBlocking { prefs.update { it.copy(nextDhikrTriggerEpochMs = nextPlan.triggerAtEpochMs) } }
         return nextPlan.triggerAtEpochMs
     }
